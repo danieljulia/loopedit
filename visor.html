@@ -1,0 +1,954 @@
+<!DOCTYPE html>
+<html lang="ca">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Muntatge</title>
+<style>
+  :root { --fons:#111; --panell:#1b1b1b; --panell2:#232323; --vora:#2e2e2e; --text:#e8e8e8; --suau:#8a8a8a; --accent:#f5b83d; --perill:#ff6b6b; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--fons); color:var(--text); font:14px/1.4 -apple-system, system-ui, sans-serif; }
+  header { display:flex; align-items:center; gap:14px; padding:10px 20px; border-bottom:1px solid var(--vora); position:sticky; top:0; background:var(--fons); z-index:5; }
+  #nom-cap { font-size:16px; font-weight:600; max-width:360px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; cursor:pointer; }
+  #nom-cap:hover { color:var(--accent); }
+  .bloc.cartell span { left:0; right:0; top:0; bottom:0; display:flex; align-items:center; justify-content:center; text-align:center; padding:0 4px; white-space:normal; font-size:10px; }
+  .bloc.cartell::after { display:none; }
+  td .mini-titol { width:64px; height:36px; border-radius:3px; background:#000; color:#ddd; font-size:8px; display:flex; align-items:center; justify-content:center; text-align:center; overflow:hidden; line-height:1.1; padding:2px; }
+  .afegir { display:flex; flex-wrap:wrap; gap:8px; margin-top:12px; }
+  #p-nom { font-weight:600; }
+  #estat { color:var(--suau); font-size:13px; flex:1; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  #estat.treballant { color:var(--accent); }
+  #estat.error { color:var(--perill); }
+  button, select, input { font:inherit; color:var(--text); }
+  button { background:var(--panell2); border:1px solid var(--vora); border-radius:6px; padding:5px 11px; cursor:pointer; white-space:nowrap; }
+  button:hover { border-color:#555; }
+  button.perill:hover { border-color:var(--perill); color:var(--perill); }
+  button:disabled { opacity:.4; cursor:default; }
+  input[type=text], input[type=number], select, textarea { background:var(--panell2); border:1px solid var(--vora); border-radius:5px; padding:5px 7px; color:var(--text); font:inherit; }
+  input[type=number] { width:84px; font-variant-numeric:tabular-nums; }
+  input[type=range] { accent-color:var(--accent); }
+  main { display:grid; grid-template-columns:minmax(0, 1.25fr) minmax(380px, 1fr); gap:22px; padding:18px 20px; max-width:1600px; margin:0 auto; }
+  @media (max-width: 1000px) { main { grid-template-columns:1fr; } }
+  h2 { font-size:12px; text-transform:uppercase; letter-spacing:.06em; color:var(--suau); font-weight:600; margin:0 0 10px; }
+  .panell { background:var(--panell); border:1px solid var(--vora); border-radius:8px; padding:14px; margin-bottom:16px; }
+  .reproductor { background:#000; border-radius:8px; overflow:hidden; aspect-ratio:16/9; display:flex; align-items:center; justify-content:center; }
+  video { width:100%; height:100%; display:block; background:#000; }
+  .buit { color:var(--suau); }
+  .escena { position:relative; background:#000; border-radius:8px; overflow:hidden; cursor:pointer; --u:0.5; }
+  .escena video { position:absolute; inset:0; width:100%; height:100%; object-fit:contain; opacity:0; background:transparent; }
+  .escena .negre { position:absolute; inset:0; background:#000; opacity:0; pointer-events:none; }
+  .escena .cartell { position:absolute; inset:0; display:none; flex-direction:column; align-items:center; justify-content:center; text-align:center; color:#fff; pointer-events:none; }
+  .escena .cartell .t1 { font-weight:400; line-height:1.2; padding:0 8%; white-space:pre-wrap; }
+  .escena .cartell .t2 { color:#bbb; margin-top:.8em; line-height:1.35; padding:0 8%; white-space:pre-wrap; }
+  .escena .textos { position:absolute; display:flex; flex-direction:column; align-items:flex-start; gap:.4em; pointer-events:none; max-width:66%; }
+  .escena .textos div { line-height:1.5; white-space:pre-wrap; }
+  .escena .textos span { background:rgba(0,0,0,.55); color:#fff; padding:.08em .33em; box-decoration-break:clone; -webkit-box-decoration-break:clone; }
+  .escena .centre { position:absolute; inset:0; display:flex; flex-direction:column; align-items:center; justify-content:center; pointer-events:none; }
+  .escena .centre div { color:#fff; text-align:center; max-width:84%; line-height:1.25; white-space:pre-wrap; text-shadow:0.03em 0.03em 0 rgba(0,0,0,.7); }
+  .escena .gran-play { position:absolute; right:12px; top:10px; font-size:22px; color:rgba(255,255,255,.75); pointer-events:none; text-shadow:0 1px 6px #000; }
+  .temps button { padding:3px 12px; }
+  #obre-mp4 { color:var(--accent); font-size:13px; display:none; }
+  .temps { display:flex; justify-content:space-between; align-items:center; gap:10px; color:var(--suau); font-variant-numeric:tabular-nums; margin:12px 0 6px; font-size:13px; }
+  .linia { position:relative; display:flex; height:58px; background:var(--panell); border-radius:6px; overflow:hidden; cursor:pointer; user-select:none; }
+  .bloc { position:relative; height:100%; border-right:2px solid var(--fons); background-size:cover; background-position:center; min-width:3px; }
+  .bloc::after { content:""; position:absolute; inset:0; background:linear-gradient(transparent 40%, rgba(0,0,0,.75)); }
+  .bloc span { position:absolute; left:6px; bottom:4px; right:4px; z-index:1; font-size:11px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .bloc.cartell { background:#000; }
+  .bloc.triat { outline:3px solid var(--accent); outline-offset:-3px; z-index:1; }
+  #capcal { position:absolute; top:0; bottom:0; width:2px; background:var(--accent); pointer-events:none; z-index:2; }
+  table { width:100%; border-collapse:collapse; margin-top:16px; font-variant-numeric:tabular-nums; }
+  th, td { text-align:left; padding:6px 8px; border-bottom:1px solid var(--vora); }
+  th { color:var(--suau); font-weight:500; font-size:12px; }
+  tr.fila { cursor:pointer; }
+  td.nansa-fila { color:var(--suau); cursor:grab; touch-action:none; width:18px; padding-right:0; user-select:none; }
+  tr.arrossegant { opacity:.4; }
+  tr.sobre-dalt td { box-shadow:inset 0 2px 0 var(--accent); }
+  tr.sobre-baix td { box-shadow:inset 0 -2px 0 var(--accent); }
+  tr.fila:hover { background:var(--panell); }
+  tr.actiu td:nth-child(2)::before { content:"▶ "; color:var(--accent); font-size:10px; }
+  tr.triat { background:rgba(245,184,61,.14); }
+  tr.triat td { color:var(--accent); font-weight:600; }
+  tr.triat td:first-child { box-shadow:inset 4px 0 var(--accent); }
+  td img { width:64px; height:36px; object-fit:cover; border-radius:3px; display:block; background:#000; }
+  .fila-camps { display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin:8px 0; }
+  .fila-camps label { color:var(--suau); font-size:12px; display:flex; align-items:center; gap:6px; }
+  .fila-camps .creix { flex:1; min-width:160px; }
+  .editor-cap { display:flex; align-items:center; gap:6px; margin-bottom:10px; }
+  .editor-cap strong { flex:1; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .retall { position:relative; height:34px; background:var(--panell2); border-radius:5px; margin:10px 0 4px; cursor:pointer; user-select:none; touch-action:none; }
+  .retall .zona { position:absolute; top:0; bottom:0; background:rgba(245,184,61,.22); border:2px solid var(--accent); border-radius:4px; }
+  .retall .nansa { position:absolute; top:-3px; bottom:-3px; width:12px; margin-left:-6px; background:var(--accent); border-radius:3px; cursor:ew-resize; z-index:2; }
+  .retall .cap { position:absolute; top:-4px; bottom:-4px; width:2px; background:#fff; pointer-events:none; z-index:3; }
+  .marca { position:absolute; top:0; bottom:0; background:rgba(108,180,255,.16); border-top:5px solid #6cb4ff; pointer-events:none; z-index:1; }
+  .marca.activa { background:rgba(108,180,255,.32); }
+  .text-actual { min-height:26px; margin-top:8px; display:flex; gap:6px; flex-wrap:wrap; }
+  .text-actual span { background:#3d6fa8; border:1px solid #6cb4ff; color:#fff; border-radius:4px; padding:2px 8px; font-size:13px; }
+  .xip { display:inline-block; background:#3d6fa8; border:1px solid #6cb4ff; color:#fff; border-radius:9px; padding:0 7px; font-size:11px; }
+  .pista-textos .txt.actiu { box-shadow:0 0 0 2px #fff; }
+  .pista-textos { position:relative; overflow:hidden; height:26px; margin-top:4px; background:var(--panell); border-radius:5px; }
+  .pista-textos .txt { position:absolute; top:3px; bottom:3px; background:#3d6fa8; border:1px solid #6cb4ff; border-radius:4px; font-size:11px; padding:0 5px; line-height:18px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; cursor:grab; min-width:6px; user-select:none; touch-action:none; }
+  .pista-textos .txt.triat { background:#6cb4ff; color:#111; }
+  .pista-textos .txt.centre { background:#6b4fa8; border-color:#b49cff; }
+  .pista-textos .txt.centre.triat { background:#b49cff; color:#111; }
+  .marca.centre { border-top-color:#b49cff; background:rgba(180,156,255,.16); }
+  .sub-fila .cos { display:flex; flex-direction:column; gap:4px; }
+  .sub-fila .cos select { font-size:12px; padding:3px 5px; }
+  .pista-textos .buida { color:var(--suau); font-size:11px; padding:5px 8px; }
+  .pista-musica { position:relative; overflow:hidden; height:30px; margin-top:4px; background:var(--panell); border-radius:5px; }
+  .pista-musica .buida { color:var(--suau); font-size:11px; padding:7px 8px; }
+  .pista-musica .mus { position:absolute; top:3px; bottom:3px; background:#1f5c3e; border:1px solid #5fd39a; border-radius:4px; font-size:11px; line-height:22px; cursor:grab; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; user-select:none; touch-action:none; min-width:10px; }
+  .pista-musica .mus span { padding:0 11px; pointer-events:none; }
+  .pista-musica .mus .vora { position:absolute; top:0; bottom:0; width:8px; cursor:ew-resize; background:rgba(95,211,154,.45); }
+  .pista-musica .mus .vora[data-v="e"] { left:0; }
+  .pista-musica .mus .vora[data-v="d"] { right:0; }
+  .pista-musica .mus.triat { background:#2f8a5d; box-shadow:0 0 0 2px #fff; }
+  .pista-musica .mus.sona { border-color:#b8ffd9; }
+  .etiqueta-pista { color:var(--suau); font-size:11px; margin-top:6px; }
+  .escala { display:flex; justify-content:space-between; color:var(--suau); font-size:11px; font-variant-numeric:tabular-nums; }
+  .subs { display:flex; flex-direction:column; gap:8px; margin-top:6px; }
+  .sub-fila.triat { outline:1px solid #6cb4ff; }
+  .sub-fila { display:grid; grid-template-columns:auto auto 1fr auto; gap:6px; align-items:start; background:var(--panell2); border-radius:6px; padding:8px; }
+  .sub-fila .t { display:flex; flex-direction:column; gap:3px; }
+  .sub-fila .t button { padding:1px 6px; font-size:11px; }
+  .sub-fila textarea { width:100%; min-height:52px; resize:vertical; }
+  .pista { color:var(--suau); font-size:12px; }
+  code { background:var(--panell2); padding:1px 5px; border-radius:4px; }
+  .valor { font-variant-numeric:tabular-nums; color:var(--suau); width:38px; display:inline-block; }
+</style>
+</head>
+<body>
+<header>
+  <div id="nom-cap" title="Nom del projecte (es canvia a «Projecte»)"></div>
+  <div id="estat">Carregant…</div>
+  <a id="obre-mp4" href="/sortida.mp4" target="_blank">Obre l'MP4</a>
+  <button id="exporta" title="Genera el vídeo final (sortida.mp4) amb ffmpeg">Exporta MP4</button>
+</header>
+<main>
+  <section>
+    <div class="escena" id="escena">
+      <video id="vA" preload="auto" playsinline></video>
+      <video id="vB" preload="auto" playsinline></video>
+      <div class="cartell" id="esc-cartell"><div class="t1" id="esc-t1"></div><div class="t2" id="esc-t2"></div></div>
+      <div class="textos" id="esc-textos"></div>
+      <div class="centre" id="esc-centre"></div>
+      <div class="negre" id="esc-negre"></div>
+      <div class="gran-play" id="gran-play">▶</div>
+    </div>
+    <div id="audios" hidden></div>
+    <div class="text-actual" id="text-actual"></div>
+    <div class="temps"><button id="play" title="Reprodueix / pausa (espai)">▶</button><span id="ara">0:00.00</span><span style="flex:1"></span><span id="total">0:00.00</span></div>
+    <div class="linia" id="linia"><div id="capcal"></div></div>
+    <div class="pista-textos" id="pista-textos" title="Textos: arrossega'ls per moure'ls"></div>
+    <div class="pista-musica" id="pista-musica" title="Música: arrossega per moure, estira les vores per escurçar"></div>
+    <table>
+      <thead><tr><th></th><th>#</th><th></th><th>Segment</th><th>Tall</th><th>Comença</th><th>Durada</th><th>Textos</th></tr></thead>
+      <tbody id="files"></tbody>
+    </table>
+    <div class="afegir">
+      <select id="nou-clip" class="creix" style="flex:1"></select>
+      <button id="afegeix-clip" title="S'afegeix després del bloc seleccionat (o al final)">+ Afegeix clip</button>
+      <button id="afegeix-titol" title="S'afegeix després del bloc seleccionat (o al final)">+ Afegeix títol</button>
+    </div>
+    <p class="pista">Guió: <code id="guio-ruta"></code>. Teclat (fora dels camps): espai reprodueix, ← → 1 s, , . un fotograma.</p>
+  </section>
+
+  <aside>
+    <div class="panell" id="projecte">
+      <h2>Projecte</h2>
+      <div class="fila-camps"><label class="creix">Nom <input type="text" id="p-nom" class="creix" placeholder="Nom del projecte"></label></div>
+      <div class="fila-camps">
+        <label>Format <select id="p-format">
+          <option value="1920x1080">Horitzontal 1920×1080</option>
+          <option value="3840x2160">Horitzontal 4K 3840×2160</option>
+          <option value="1280x720">Horitzontal 1280×720</option>
+          <option value="1080x1920">Vertical 1080×1920</option>
+          <option value="1080x1080">Quadrat 1080×1080</option>
+        </select></label>
+        <label>Fos entre clips (s) <input type="number" id="p-fos" min="0" max="3" step="0.1"></label>
+      </div>
+      <p class="pista">El nom és el del fitxer exportat: <code id="p-fitxer"></code></p>
+    </div>
+    <div class="panell" id="editor"></div>
+
+    <div class="panell">
+      <h2>Textos</h2>
+      <div class="subs" id="textos"></div>
+      <div class="fila-camps"><button id="nou-text">+ Text al punt actual</button></div>
+      <p class="pista">Els temps són del muntatge. «← ara» agafa el punt on tens el vídeo muntat. Si escurces clips d'abans, els textos no es mouen: revisa'ls.</p>
+    </div>
+
+    <div class="panell">
+      <h2>Música</h2>
+      <div class="fila-camps">
+        <select id="nova-musica" class="creix"></select>
+        <button id="afegeix-musica">+ Afegeix al punt actual</button>
+      </div>
+      <div id="musica-editor"></div>
+      <div class="fila-camps">
+        <label>So dels clips <input type="range" id="vol-clips" min="0" max="1.5" step="0.05"><span class="valor" id="vol-clips-v"></span></label>
+      </div>
+      <p class="pista">Cada tros de música surt en verd sota la línia de temps: arrossega'l per moure'l i estira'n les vores per escurçar-lo per l'inici o pel final. Pots afegir-ne tants com vulguis. Els fitxers d'àudio (mp3, m4a, wav…) han de ser a la carpeta dels vídeos.</p>
+    </div>
+  </aside>
+</main>
+
+<script>
+const $ = id => document.getElementById(id);
+const fmt = s => { s = Math.max(0, s || 0); const m = Math.floor(s / 60); return `${m}:${(s - m * 60).toFixed(2).padStart(5, "0")}`; };
+const r2 = x => Math.round(x * 100) / 100;
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+
+let guio = null, clips = [], audios = [], triat = null;
+let filera = [];   // [{seg, inici, durada, etiqueta, detall, miniatura}] calculada del guió
+
+// ------------------------------------------------------------ desar
+let temporitzador = null, pendent = false, mtimeConegut = null;
+function desa(ara = false) {
+  clearTimeout(temporitzador);
+  pendent = true;
+  temporitzador = setTimeout(async () => {
+    try {
+      const r = await fetch("/api/guio", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(guio) });
+      const j = await r.json();
+      if (!j.ok) { $("estat").className = "error"; $("estat").textContent = j.error; }
+      else mtimeConegut = j.guio_mtime;
+    } finally { pendent = false; }
+  }, ara ? 0 : 400);
+  pintaLlista();
+}
+
+const durClip = nom => (clips.find(c => c.clip === nom) || {}).durada || 0;
+const segFi = s => s.fi ?? durClip(s.clip);
+
+// ------------------------------------------------------------ llista i línia de temps
+const esTitol = s => s && s.tipus === "titol";
+const primeraLinia = t => ((t || "").trim().split("\n")[0] || "(títol buit)");
+
+function calculaFilera() {
+  filera = [];
+  let t = 0;
+  const fosDef = +guio.fos || 0;
+  guio.segments.forEach((s, i) => {
+    if (esTitol(s)) {
+      const d = Math.max(0.1, +s.durada || 3);
+      filera.push({ seg: i, tipus: "titol", inici: t, durada: d, etiqueta: primeraLinia(s.titol), detall: "títol",
+        titol: s.titol || "", subtitol: s.subtitol || "", fosIn: Math.min(0.6, d / 4), fosOut: Math.min(0.6, d / 4) });
+      t += d;
+      return;
+    }
+    const ini = +s.inici || 0, fi = segFi(s), v = +s.velocitat || 1;
+    const d = Math.max(0, (fi - ini) / v);
+    filera.push({ seg: i, tipus: "clip", inici: t, durada: d, etiqueta: s.nom || s.clip,
+      clip: s.clip, ini, fi, vel: v, vol: s.volum ?? 1,
+      fosIn: s.fos_entrada ?? fosDef, fosOut: s.fos_sortida ?? fosDef,
+      detall: `${fmt(ini)}–${fmt(fi)}${v !== 1 ? " ×" + v : ""}`,
+      miniatura: `/api/fotograma?clip=${encodeURIComponent(s.clip)}&t=${r2(Math.min(ini + 0.5, fi))}` });
+    t += d;
+  });
+  return t;
+}
+
+function pintaLlista() {
+  const total = calculaFilera();
+  $("total").textContent = fmt(total);
+  const l = $("linia");
+  l.querySelectorAll(".bloc").forEach(b => b.remove());
+  const tb = $("files"); tb.innerHTML = "";
+  filera.forEach((f, k) => {
+    const b = document.createElement("div");
+    b.className = "bloc" + (f.tipus === "titol" ? " cartell" : "") + (f.seg === triat ? " triat" : "");
+    b.dataset.k = k;
+    b.style.flex = `${f.durada} 0 0`;
+    if (f.miniatura) b.style.backgroundImage = `url("${f.miniatura}")`;
+    b.title = `${f.etiqueta}  ${f.detall}  (${fmt(f.durada)})`;
+    b.innerHTML = `<span>${esc(f.etiqueta)}</span>`;
+    l.insertBefore(b, $("capcal"));
+
+    const tr = document.createElement("tr");
+    tr.className = "fila" + (f.seg === triat ? " triat" : "");
+    tr.dataset.k = k;
+    tr.innerHTML = `<td class="nansa-fila" title="Arrossega per canviar l'ordre">⋮⋮</td><td>${k + 1}</td><td>${f.miniatura ? `<img loading="lazy" src="${f.miniatura}">` : `<div class="mini-titol">${esc(primeraLinia(f.titol))}</div>`}</td>
+      <td>${esc(f.etiqueta)}</td><td>${esc(f.detall)}</td><td>${fmt(f.inici)}</td><td>${fmt(f.durada)}</td><td>${(n => n ? `<span class="xip" title="${n} text(s) sobre aquest tros">T ${n}</span>` : "")((guio.textos || []).filter(t => t.inici < f.inici + f.durada && t.fi > f.inici).length)}</td>`;
+    tr.onclick = () => { tria(f.seg); cerca(f.inici); };
+    {
+      const nansa = tr.querySelector(".nansa-fila");
+      nansa.onclick = e => e.stopPropagation();
+      nansa.addEventListener("pointerdown", e => {
+        e.preventDefault(); e.stopPropagation();
+        const de = f.seg;
+        let desti = null;
+        tr.classList.add("arrossegant");
+        const mou = ev => {
+          netejaDrag(true); desti = null;
+          const fila = document.elementFromPoint(ev.clientX, ev.clientY)?.closest("tr.fila");
+          if (!fila) return;
+          const ff = filera[+fila.dataset.k];
+          const r = fila.getBoundingClientRect();
+          const dalt = ev.clientY < r.top + r.height / 2;
+          desti = ff.seg + (dalt ? 0 : 1);
+          fila.classList.add(dalt ? "sobre-dalt" : "sobre-baix");
+        };
+        const fi = () => {
+          removeEventListener("pointermove", mou); removeEventListener("pointerup", fi);
+          netejaDrag();
+          if (desti === null) return;
+          if (desti > de) desti--;
+          if (desti === de) return;
+          const [seg] = guio.segments.splice(de, 1);
+          guio.segments.splice(desti, 0, seg);
+          const seguir = triat === de;
+          if (seguir) triat = desti;
+          else if (triat !== null) {
+            if (de < triat && desti >= triat) triat--;
+            else if (de > triat && desti <= triat) triat++;
+          }
+          desa(); pintaEditor();
+          if (seguir) { const ff = filera.find(x => x.seg === triat); if (ff) cerca(ff.inici); }
+        };
+        addEventListener("pointermove", mou); addEventListener("pointerup", fi);
+      });
+    }
+    tb.appendChild(tr);
+  });
+  pintaPista();
+  pintaMusica();
+  refrescaReproductor();
+  actualitza();
+}
+
+function netejaDrag(nomesMarques = false) {
+  document.querySelectorAll("tr.fila").forEach(t => {
+    t.classList.remove("sobre-dalt", "sobre-baix");
+    if (!nomesMarques) t.classList.remove("arrossegant");
+  });
+}
+
+function actualitza() {
+  const t = R.t, total = totalMuntatge() || 1;
+  $("ara").textContent = fmt(t);
+  $("capcal").style.left = `calc(${Math.min(1, t / total) * 100}% - 1px)`;
+  const actiu = filera.findIndex(f => t >= f.inici && t < f.inici + f.durada);
+  const textos = (guio && guio.textos) || [];
+  const actius = textos.map(x => t >= x.inici && t < x.fi);
+  document.querySelectorAll(".pista-textos .txt").forEach((e, k) => e.classList.toggle("actiu", !!actius[k]));
+  document.querySelectorAll("#linia .marca").forEach((e, k) => e.classList.toggle("activa", !!actius[k]));
+  const ta = $("text-actual"), nous = textos.filter((x, k) => actius[k]).map(x => x.text || "…");
+  if (ta.dataset.v !== JSON.stringify(nous)) {
+    ta.dataset.v = JSON.stringify(nous);
+    ta.innerHTML = nous.map(x => `<span>T · ${esc(x)}</span>`).join("");
+  }
+  document.querySelectorAll("tr.fila").forEach(e => e.classList.toggle("actiu", +e.dataset.k === actiu));
+}
+
+$("linia").addEventListener("pointerdown", e => {
+  const r = $("linia").getBoundingClientRect(), total = totalMuntatge();
+  const mou = ev => cerca(Math.max(0, Math.min(1, (ev.clientX - r.left) / r.width)) * total);
+  const f = filera[itemA(Math.max(0, Math.min(1, (e.clientX - r.left) / r.width)) * total)];
+  if (f && f.seg !== triat) tria(f.seg);
+  mou(e);
+  const fi = () => { removeEventListener("pointermove", mou); removeEventListener("pointerup", fi); };
+  addEventListener("pointermove", mou); addEventListener("pointerup", fi);
+});
+
+// ------------------------------------------------------------ reproductor en directe
+// Reprodueix el muntatge directament dels clips (còpies lleugeres), sense esperar cap render.
+const R = { t: 0, playing: false, cur: 0, act: 0, last: 0, atura: null, sig: "" };
+const vids = () => [$("vA"), $("vB")];
+const FMT = () => ({ amplada: 1920, alcada: 1080, fps: 30, ...((guio && guio.format) || {}) });
+const esClip = f => f && f.tipus === "clip";
+const clauItem = f => esClip(f) ? `${f.clip}|${f.ini}|${f.vel}` : "";
+const lim = (x, a = 0, b = 1) => Math.max(a, Math.min(b, x));
+
+function itemA(t) {
+  for (let k = 0; k < filera.length; k++) if (t < filera[k].inici + filera[k].durada) return k;
+  return Math.max(0, filera.length - 1);
+}
+
+function prepara(el, f, local) {
+  const src = `/clip/${encodeURIComponent(f.clip)}`;
+  const t = f.ini + local * f.vel;
+  el.dataset.key = clauItem(f);
+  const posa = () => { el.currentTime = t; el.playbackRate = f.vel; };
+  if (el.dataset.src !== src) {
+    el.dataset.src = src; el.src = src;
+    el.addEventListener("loadedmetadata", posa, { once: true });
+  } else posa();
+}
+
+function precarregaSeguent() {
+  const g = filera[R.cur + 1], altre = vids()[1 - R.act];
+  if (esClip(g) && altre.dataset.key !== clauItem(g)) { altre.pause(); prepara(altre, g, 0); }
+}
+
+function cerca(t) {
+  R.t = lim(t, 0, totalMuntatge());
+  R.cur = itemA(R.t);
+  const f = filera[R.cur];
+  vids().forEach(v => v.pause());
+  if (esClip(f)) {
+    const el = vids()[R.act];
+    prepara(el, f, R.t - f.inici);
+    if (R.playing) el.play().catch(() => {});
+  }
+  precarregaSeguent();
+  pintaEscena(); musica(); actualitza();
+}
+
+function avanca() {
+  const k = R.cur + 1;
+  if (k >= filera.length) { pausa(); R.t = totalMuntatge(); return; }
+  const f = filera[k], vell = vids()[R.act];
+  R.cur = k; R.t = f.inici;
+  if (esClip(f)) {
+    if (vids()[1 - R.act].dataset.key === clauItem(f)) R.act = 1 - R.act;
+    else prepara(vids()[R.act], f, 0);
+    const nou = vids()[R.act];
+    if (nou !== vell) vell.pause();
+    nou.play().catch(() => {});
+  } else vell.pause();
+  precarregaSeguent();
+}
+
+function reprodueix() {
+  if (!filera.length) return;
+  if (R.t >= totalMuntatge() - 0.05) R.t = 0;
+  R.playing = true; R.last = performance.now();
+  cerca(R.t);
+  $("play").textContent = "❚❚"; $("gran-play").style.display = "none";
+}
+function pausa() {
+  R.playing = false; R.atura = null;
+  vids().forEach(v => v.pause()); [...$("audios").children].forEach(a => a.pause());
+  $("play").textContent = "▶"; $("gran-play").style.display = "";
+}
+const commuta = () => R.playing ? pausa() : reprodueix();
+$("play").onclick = commuta;
+$("escena").onclick = commuta;
+
+function bucle(ts) {
+  requestAnimationFrame(bucle);
+  if (R.playing && filera.length) {
+    const f = filera[R.cur];
+    if (esClip(f)) {
+      const el = vids()[R.act];
+      if (!el.seeking && el.readyState >= 2) R.t = f.inici + (el.currentTime - f.ini) / f.vel;
+      if (el.currentTime >= f.fi - 0.03 || el.ended) avanca();
+    } else {
+      R.t += (ts - R.last) / 1000;
+      if (R.t >= f.inici + f.durada) avanca();
+    }
+    if (R.atura !== null && R.t >= R.atura) pausa();
+    musica();
+    actualitza();
+  }
+  R.last = ts;
+  if (filera.length) pintaEscena();
+}
+requestAnimationFrame(bucle);
+
+function pintaEscena() {
+  const F = FMT(), u = $("escena").clientHeight / F.alcada;
+  const f = filera[R.cur]; if (!f) return;
+  const local = R.t - f.inici;
+  let a = 1;
+  if (f.fosIn > 0) a = Math.min(a, local / f.fosIn);
+  if (f.fosOut > 0) a = Math.min(a, (f.durada - local) / f.fosOut);
+  a = lim(a);
+  $("esc-negre").style.opacity = 1 - a;
+  const esSeg = esClip(f);
+  vids().forEach((v, i) => { v.style.opacity = esSeg && i === R.act ? 1 : 0; });
+  if (esSeg) {
+    const el = vids()[R.act];
+    el.volume = lim(f.vol * (guio.volum_clips ?? 1) * a);
+  }
+  // cartell
+  const c = $("esc-cartell");
+  c.style.display = esSeg ? "none" : "flex";
+  if (!esSeg) {
+    $("esc-t1").textContent = f.titol; $("esc-t1").style.fontSize = `${F.alcada / 12 * u}px`;
+    $("esc-t2").textContent = f.subtitol; $("esc-t2").style.fontSize = `${F.alcada / 28 * u}px`;
+    $("esc-t2").style.display = f.subtitol.trim() ? "" : "none";
+  }
+  // textos a baix a l'esquerra
+  const tx = $("esc-textos"), fs = Math.max(18, Math.floor(Math.min(F.amplada, F.alcada) / 20)) * u;
+  tx.style.left = `${F.amplada / 24 * u}px`; tx.style.bottom = `${F.alcada / 14 * u}px`; tx.style.fontSize = `${fs}px`;
+  const tots = (guio.textos || []).filter(x => (x.text || "").trim() && R.t >= x.inici && R.t < x.fi);
+  const opac = x => { const fo = Math.min(0.3, (x.fi - x.inici) / 4); return lim(Math.min((R.t - x.inici) / fo, (x.fi - R.t) / fo)); };
+  const pinta = (cont, llista, html) => {
+    const clau = JSON.stringify(llista.map(x => x.text));
+    if (cont.dataset.v !== clau) { cont.dataset.v = clau; cont.innerHTML = llista.map(html).join(""); }
+    [...cont.children].forEach((d, k) => { d.style.opacity = opac(llista[k]); });
+  };
+  pinta(tx, tots.filter(x => x.posicio !== "centre"), x => `<div><span>${esc(x.text.trim())}</span></div>`);
+  const ce = $("esc-centre");
+  ce.style.fontSize = `${Math.max(28, Math.floor(F.alcada / 9)) * u}px`;
+  pinta(ce, tots.filter(x => x.posicio === "centre"), x => `<div>${esc(x.text.trim())}</div>`);
+}
+
+const durAudio = nom => (audios.find(a => a.nom === nom) || {}).durada || 0;
+function musDur(m) {
+  let d = m.durada ?? Infinity;
+  const da = durAudio(m.fitxer);
+  if (da) d = Math.min(d, da - (+m.desde || 0));
+  if (m.durada == null) d = Math.min(d, Math.max(0.5, totalMuntatge() - (+m.inici || 0)));
+  return Math.max(0, isFinite(d) ? d : 0);
+}
+
+function musica() {
+  const cont = $("audios"), ms = (guio && guio.musiques) || [];
+  while (cont.children.length > ms.length) { cont.lastChild.pause(); cont.lastChild.remove(); }
+  while (cont.children.length < ms.length) { const a = document.createElement("audio"); a.preload = "auto"; cont.appendChild(a); }
+  ms.forEach((m, j) => {
+    const au = cont.children[j];
+    const src = `/api/musica-fitxer?f=${encodeURIComponent(m.fitxer)}`;
+    if (au.dataset.src !== src) { au.dataset.src = src; au.src = src; }
+    const d = musDur(m), local = R.t - (+m.inici || 0);
+    if (!R.playing || local < 0 || local >= d) { if (!au.paused) au.pause(); return; }
+    const esperat = (+m.desde || 0) + local;
+    if (au.readyState >= 1 && Math.abs(au.currentTime - esperat) > 0.3) au.currentTime = esperat;
+    const fIn = Math.min(0.5, d / 4), fOut = Math.min(+(m.fos ?? 1), d / 2);
+    let g = 1;
+    if (fIn > 0) g = Math.min(g, local / fIn);
+    if (fOut > 0) g = Math.min(g, (d - local) / fOut);
+    au.volume = lim((m.volum ?? 0.3) * g);
+    if (au.paused) au.play().catch(() => {});
+  });
+  document.querySelectorAll("#pista-musica .mus").forEach((b, j) => {
+    const m = ms[j]; if (!m) return;
+    b.classList.toggle("sona", R.t >= (+m.inici || 0) && R.t < (+m.inici || 0) + musDur(m));
+  });
+}
+
+// ------------------------------------------------------------ pista de música
+let musTriada = null;
+function posaBlocMusica(b, m, total) {
+  b.style.left = `${(+m.inici || 0) / total * 100}%`;
+  b.style.width = `${musDur(m) / total * 100}%`;
+  b.title = `${m.fitxer}: al muntatge ${fmt(+m.inici || 0)}–${fmt((+m.inici || 0) + musDur(m))} · de la cançó ${fmt(+m.desde || 0)}`;
+}
+function pintaMusica() {
+  const p = $("pista-musica"), total = totalMuntatge() || 1;
+  p.innerHTML = guio.musiques.length ? "" : `<div class="buida">Sense música</div>`;
+  guio.musiques.forEach(m => {
+    const b = document.createElement("div");
+    b.className = "mus" + (m === musTriada ? " triat" : "");
+    b.innerHTML = `<div class="vora" data-v="e" title="Escurça per l'inici"></div><span>♪ ${esc(m.fitxer)}</span><div class="vora" data-v="d" title="Escurça pel final"></div>`;
+    posaBlocMusica(b, m, total);
+    b.addEventListener("pointerdown", e => {
+      e.preventDefault();
+      const quina = e.target.dataset.v || "mou";
+      if (musTriada !== m) { musTriada = m; p.querySelectorAll(".mus").forEach(x => x.classList.toggle("triat", x === b)); pintaEditorMusica(); }
+      const r = p.getBoundingClientRect(), x0 = e.clientX;
+      const o = { inici: +m.inici || 0, desde: +m.desde || 0, durada: musDur(m) };
+      const da = durAudio(m.fitxer) || Infinity;
+      let mogut = false;
+      const mou = ev => {
+        const dt = (ev.clientX - x0) / r.width * total;
+        if (Math.abs(ev.clientX - x0) > 2) mogut = true;
+        if (!mogut) return;
+        if (quina === "mou") m.inici = r2(Math.max(0, o.inici + dt));
+        else if (quina === "e") {
+          const d = lim(dt, Math.max(-o.desde, -o.inici), o.durada - 0.3);
+          m.inici = r2(o.inici + d); m.desde = r2(o.desde + d); m.durada = r2(o.durada - d);
+        } else m.durada = r2(lim(o.durada + dt, 0.3, da - o.desde));
+        posaBlocMusica(b, m, total);
+      };
+      const fi = ev => {
+        removeEventListener("pointermove", mou); removeEventListener("pointerup", fi);
+        if (mogut) { desa(); pintaEditorMusica(); }
+        else cerca(lim((ev.clientX - r.left) / r.width) * total);
+      };
+      addEventListener("pointermove", mou); addEventListener("pointerup", fi);
+    });
+    p.appendChild(b);
+  });
+}
+
+function pintaEditorMusica() {
+  const ed = $("musica-editor"), m = musTriada;
+  if (!m || !guio.musiques.includes(m)) { musTriada = null; ed.innerHTML = ""; return; }
+  ed.innerHTML = `
+    <div class="sub-fila" style="grid-template-columns:1fr;margin:10px 0">
+      <div class="editor-cap" style="margin:0"><strong>♪ ${esc(m.fitxer)}</strong>
+        <button id="m-escolta" title="Reprodueix aquest tros">▶</button>
+        <button id="m-esb" class="perill">Treu</button></div>
+      <div class="fila-camps">
+        <label>Comença al muntatge <input type="number" id="m-inici" min="0" step="0.1"></label>
+        <button id="m-ara" title="Posa'l on tens el capçal">← ara</button>
+      </div>
+      <div class="fila-camps">
+        <label>Des del segon de la cançó <input type="number" id="m-desde" min="0" step="0.1"></label>
+        <label>Durada <input type="number" id="m-dur" min="0.3" step="0.1"></label>
+      </div>
+      <div class="fila-camps">
+        <label>Volum <input type="range" id="m-vol" min="0" max="1" step="0.05"><span class="valor" id="m-vol-v"></span></label>
+        <label>Fos final (s) <input type="number" id="m-fos" min="0" step="0.5" style="width:64px"></label>
+      </div>
+      <p class="pista" style="margin:0">La cançó dura ${fmt(durAudio(m.fitxer))}.</p>
+    </div>`;
+  const da = durAudio(m.fitxer) || Infinity;
+  $("m-inici").value = r2(+m.inici || 0); $("m-desde").value = r2(+m.desde || 0); $("m-dur").value = r2(musDur(m));
+  $("m-vol").value = m.volum ?? 0.3; $("m-vol-v").textContent = (+$("m-vol").value).toFixed(2);
+  $("m-fos").value = m.fos ?? 1;
+  const canvia = () => { desa(); pintaEditorMusica(); };
+  $("m-inici").onchange = e => { m.inici = r2(Math.max(0, +e.target.value || 0)); canvia(); };
+  $("m-ara").onclick = () => { m.inici = r2(R.t); canvia(); };
+  $("m-desde").onchange = e => { m.desde = r2(lim(+e.target.value || 0, 0, da - 0.3)); m.durada = r2(Math.min(musDur(m), da - m.desde)); canvia(); };
+  $("m-dur").onchange = e => { m.durada = r2(lim(+e.target.value || 0, 0.3, da - (+m.desde || 0))); canvia(); };
+  $("m-vol").oninput = e => { $("m-vol-v").textContent = (+e.target.value).toFixed(2); m.volum = +e.target.value; };
+  $("m-vol").onchange = () => desa();
+  $("m-fos").onchange = e => { m.fos = Math.max(0, +e.target.value || 0); desa(); };
+  $("m-escolta").onclick = () => { cerca(+m.inici || 0); reprodueix(); R.atura = (+m.inici || 0) + musDur(m); };
+  $("m-esb").onclick = () => { guio.musiques.splice(guio.musiques.indexOf(m), 1); musTriada = null; desa(); pintaEditorMusica(); };
+}
+
+function refrescaReproductor() {
+  const sig = JSON.stringify([FMT(), filera.map(f => [f.clip, f.ini, f.fi, f.vel, f.durada])]);
+  if (sig === R.sig) return;
+  R.sig = sig;
+  const F = FMT();
+  $("escena").style.aspectRatio = `${F.amplada} / ${F.alcada}`;
+  vids().forEach(v => delete v.dataset.key);
+  cerca(Math.min(R.t, totalMuntatge()));
+}
+new ResizeObserver(() => pintaEscena()).observe($("escena"));
+
+// ------------------------------------------------------------ editor de segment
+let font = null;  // vídeo del clip original
+function tria(i) {
+  triat = i;
+  document.querySelectorAll("tr.fila, #linia .bloc").forEach(e => e.classList.toggle("triat", filera[+e.dataset.k].seg === i));
+  pintaEditor();
+}
+
+function pintaEditor() {
+  const ed = $("editor");
+  font = null;
+  if (triat === null || !guio.segments[triat]) {
+    triat = null;
+    ed.innerHTML = `<h2>Bloc</h2><p class="pista">Tria un clip o un títol (a la llista o a la línia de temps) per editar-lo, moure'l o esborrar-lo.</p>`;
+    return;
+  }
+  if (esTitol(guio.segments[triat])) return editorTitol(ed);
+  const s = guio.segments[triat], n = guio.segments.length;
+  ed.innerHTML = `
+    <div class="editor-cap">
+      <strong>${triat + 1}. ${esc(s.clip)}</strong>
+      ${botonsBloc(n)}
+    </div>
+    <div class="reproductor"><video id="e-video" controls preload="auto" src="/clip/${encodeURIComponent(s.clip)}"></video></div>
+    <div class="retall" id="e-retall"><div class="zona"></div><div class="nansa" data-n="inici"></div><div class="nansa" data-n="fi"></div><div class="cap"></div></div>
+    <div class="escala"><span>0:00</span><span id="e-ara">0:00.00</span><span>${fmt(durClip(s.clip))}</span></div>
+    <div class="fila-camps">
+      <button id="e-mi" title="L'inici del tall passa a ser el punt actual">[ Inici aquí</button>
+      <button id="e-mf" title="El final del tall passa a ser el punt actual">Fi aquí ]</button>
+      <button id="e-play">▶ Reprodueix el tall</button>
+    </div>
+    <div class="fila-camps">
+      <label>Inici <input type="number" id="e-ini" min="0" step="0.1"></label>
+      <label>Fi <input type="number" id="e-fi" min="0" step="0.1"></label>
+      <label>Velocitat <select id="e-vel">${[0.25, 0.5, 0.75, 1, 1.5, 2, 4].map(v => `<option value="${v}">×${v}</option>`).join("")}</select></label>
+    </div>
+    <div class="fila-camps">
+      <label>So <input type="range" id="e-vol" min="0" max="1.5" step="0.05"><span class="valor" id="e-vol-v"></span></label>
+    </div>
+`;
+
+  font = $("e-video");
+  const dur = durClip(s.clip);
+  $("e-ini").value = r2(+s.inici || 0); $("e-fi").value = r2(segFi(s));
+  $("e-vel").value = String(+s.velocitat || 1);
+  $("e-vol").value = s.volum ?? 1; $("e-vol-v").textContent = (+$("e-vol").value).toFixed(2);
+
+  const posaRetall = () => {
+    const ini = +s.inici || 0, fi = segFi(s), z = $("e-retall");
+    z.querySelector(".zona").style.left = `${ini / dur * 100}%`;
+    z.querySelector(".zona").style.width = `${(fi - ini) / dur * 100}%`;
+    z.querySelector('[data-n="inici"]').style.left = `${ini / dur * 100}%`;
+    z.querySelector('[data-n="fi"]').style.left = `${fi / dur * 100}%`;
+    $("e-ini").value = r2(ini); $("e-fi").value = r2(fi);
+  };
+  const posaTall = (ini, fi) => {
+    ini = Math.max(0, Math.min(ini, dur)); fi = Math.max(0, Math.min(fi, dur));
+    if (fi - ini < 0.1) return false;
+    s.inici = r2(ini); s.fi = r2(fi);
+    posaRetall(); desa(); return true;
+  };
+  posaRetall();
+
+  font.addEventListener("loadedmetadata", () => { font.currentTime = +s.inici || 0; });
+  font.addEventListener("timeupdate", () => {
+    $("e-ara").textContent = fmt(font.currentTime);
+    $("e-retall").querySelector(".cap").style.left = `${font.currentTime / dur * 100}%`;
+    if (font.dataset.atura && font.currentTime >= +font.dataset.atura) { font.pause(); delete font.dataset.atura; }
+  });
+
+  // arrossegar nanses o clicar a la barra
+  $("e-retall").addEventListener("pointerdown", e => {
+    const r = $("e-retall").getBoundingClientRect(), quina = e.target.dataset.n;
+    const temps = ev => Math.max(0, Math.min(1, (ev.clientX - r.left) / r.width)) * dur;
+    if (!quina) { font.currentTime = temps(e); return; }
+    e.preventDefault();
+    const mou = ev => {
+      const t = temps(ev);
+      if (quina === "inici" && t < segFi(s) - 0.1) { s.inici = r2(t); font.currentTime = t; }
+      if (quina === "fi" && t > (+s.inici || 0) + 0.1) { s.fi = r2(t); font.currentTime = t; }
+      posaRetall();
+    };
+    const fi = () => { removeEventListener("pointermove", mou); removeEventListener("pointerup", fi); desa(); };
+    addEventListener("pointermove", mou); addEventListener("pointerup", fi);
+  });
+
+  $("e-mi").onclick = () => posaTall(font.currentTime, segFi(s));
+  $("e-mf").onclick = () => posaTall(+s.inici || 0, font.currentTime);
+  $("e-ini").onchange = e => { if (!posaTall(+e.target.value, segFi(s))) posaRetall(); };
+  $("e-fi").onchange = e => { if (!posaTall(+s.inici || 0, +e.target.value)) posaRetall(); };
+  $("e-play").onclick = () => { font.currentTime = +s.inici || 0; font.dataset.atura = segFi(s); font.play(); };
+  $("e-vel").onchange = e => { const v = +e.target.value; if (v === 1) delete s.velocitat; else s.velocitat = v; desa(); };
+  $("e-vol").oninput = e => { $("e-vol-v").textContent = (+e.target.value).toFixed(2); };
+  $("e-vol").onchange = e => { const v = +e.target.value; if (v === 1) delete s.volum; else s.volum = v; desa(); };
+
+  connectaBotons(`Esborrar el segment ${triat + 1} (${s.clip}) del muntatge? El fitxer no s'esborra.`);
+}
+
+function botonsBloc(n) {
+  return `<button id="e-amunt" title="Mou amunt" ${triat === 0 ? "disabled" : ""}>↑</button>
+      <button id="e-avall" title="Mou avall" ${triat === n - 1 ? "disabled" : ""}>↓</button>
+      <button id="e-dup" title="Duplica">Duplica</button>
+      <button id="e-esb" class="perill">Esborra</button>`;
+}
+function connectaBotons(pregunta) {
+  $("e-amunt").onclick = () => mou(-1);
+  $("e-avall").onclick = () => mou(1);
+  $("e-dup").onclick = () => { guio.segments.splice(triat + 1, 0, JSON.parse(JSON.stringify(guio.segments[triat]))); triat++; desa(); pintaEditor(); };
+  $("e-esb").onclick = () => {
+    if (!confirm(pregunta)) return;
+    guio.segments.splice(triat, 1);
+    triat = guio.segments.length ? Math.min(triat, guio.segments.length - 1) : null;
+    desa(); pintaEditor();
+  };
+}
+
+function editorTitol(ed) {
+  const s = guio.segments[triat], n = guio.segments.length;
+  ed.innerHTML = `
+    <div class="editor-cap"><strong>${triat + 1}. Títol</strong>${botonsBloc(n)}</div>
+    <div class="fila-camps"><label class="creix" style="flex-direction:column;align-items:stretch">Títol
+      <textarea id="t-titol" rows="2" placeholder="Text del títol (Retorn per fer una línia nova)"></textarea></label></div>
+    <div class="fila-camps"><label class="creix">Subtítol <input type="text" id="t-sub" class="creix" placeholder="opcional"></label></div>
+    <div class="fila-camps"><label>Durada (s) <input type="number" id="t-dur" min="0.5" step="0.5"></label></div>
+    <p class="pista">Fons negre amb el text centrat. Es pot moure com qualsevol clip.</p>`;
+  $("t-titol").value = s.titol || ""; $("t-sub").value = s.subtitol || ""; $("t-dur").value = +s.durada || 3;
+  $("t-titol").oninput = e => { s.titol = e.target.value; pintaEscena(); };
+  $("t-titol").onchange = e => { s.titol = e.target.value; desa(); };
+  $("t-sub").oninput = e => { s.subtitol = e.target.value; pintaEscena(); };
+  $("t-sub").onchange = e => { s.subtitol = e.target.value; desa(); };
+  $("t-dur").onchange = e => { s.durada = Math.max(0.5, +e.target.value || 3); desa(); };
+  connectaBotons(`Esborrar el títol «${primeraLinia(s.titol)}» del muntatge?`);
+}
+
+function mou(d) {
+  const j = triat + d;
+  if (j < 0 || j >= guio.segments.length) return;
+  [guio.segments[triat], guio.segments[j]] = [guio.segments[j], guio.segments[triat]];
+  triat = j; desa(); pintaEditor();
+}
+
+// ------------------------------------------------------------ textos
+let textTriat = null;
+const totalMuntatge = () => filera.reduce((a, f) => a + f.durada, 0);
+const ara = () => r2(R.t);
+const ordenaTextos = () => guio.textos.sort((x, y) => x.inici - y.inici);
+
+function pintaPista() {
+  const p = $("pista-textos"), total = totalMuntatge() || 1;
+  $("linia").querySelectorAll(".marca").forEach(m => m.remove());
+  guio.textos.forEach(t => {
+    const m = document.createElement("div"); m.className = "marca" + (t.posicio === "centre" ? " centre" : "");
+    m.style.left = `${t.inici / total * 100}%`; m.style.width = `${(t.fi - t.inici) / total * 100}%`;
+    $("linia").insertBefore(m, $("capcal"));
+  });
+  p.innerHTML = guio.textos.length ? "" : `<div class="buida">Sense textos</div>`;
+  guio.textos.forEach(t => {
+    const b = document.createElement("div");
+    b.className = "txt" + (t === textTriat ? " triat" : "") + (t.posicio === "centre" ? " centre" : "");
+    b.style.left = `${t.inici / total * 100}%`;
+    b.style.width = `${(t.fi - t.inici) / total * 100}%`;
+    b.textContent = t.text || "…"; b.title = `${fmt(t.inici)}–${fmt(t.fi)}  ${t.text}`;
+    b.addEventListener("pointerdown", e => {
+      e.preventDefault();
+      textTriat = t; pintaTextos();
+      const r = p.getBoundingClientRect(), x0 = e.clientX, a0 = t.inici, d = t.fi - t.inici;
+      let mogut = false;
+      const mou = ev => {
+        const dt = (ev.clientX - x0) / r.width * total;
+        if (Math.abs(ev.clientX - x0) > 2) mogut = true;
+        t.inici = r2(Math.max(0, Math.min(total - d, a0 + dt))); t.fi = r2(t.inici + d);
+        b.style.left = `${t.inici / total * 100}%`;
+        cerca(t.inici);
+      };
+      const fi = () => {
+        removeEventListener("pointermove", mou); removeEventListener("pointerup", fi);
+        if (mogut) { ordenaTextos(); desa(); pintaTextos(); }
+        else cerca(t.inici + 0.01);
+      };
+      addEventListener("pointermove", mou); addEventListener("pointerup", fi);
+    });
+    p.appendChild(b);
+  });
+  actualitza();
+}
+
+function pintaTextos() {
+  const c = $("textos"); c.innerHTML = "";
+  guio.textos.forEach((t, j) => {
+    const d = document.createElement("div"); d.className = "sub-fila" + (t === textTriat ? " triat" : "");
+    d.innerHTML = `
+      <div class="t"><input type="number" step="0.1" min="0" value="${r2(t.inici)}" data-c="inici" title="Inici (s)"><button data-ara="inici">← ara</button></div>
+      <div class="t"><input type="number" step="0.1" min="0" value="${r2(t.fi)}" data-c="fi" title="Fi (s)"><button data-ara="fi">← ara</button></div>
+      <div class="cos"><textarea placeholder="Text"></textarea>
+        <select data-pos><option value="baix">A baix a l'esquerra</option><option value="centre">Gran, al centre</option></select></div>
+      <div class="t"><button data-veure title="Mira aquest tros">▶</button><button class="perill" data-treu title="Treu el text">✕</button></div>`;
+    const ta = d.querySelector("textarea"); ta.value = t.text || "";
+    const sel = d.querySelector("[data-pos]"); sel.value = t.posicio === "centre" ? "centre" : "baix";
+    sel.onchange = () => { if (sel.value === "centre") t.posicio = "centre"; else delete t.posicio; desa(); pintaPista(); };
+    const posa = (camp, v) => {
+      v = r2(Math.max(0, v));
+      if (camp === "inici" ? v >= t.fi : v <= t.inici) { pintaTextos(); return; }
+      t[camp] = v; ordenaTextos(); desa(); pintaTextos();
+    };
+    d.querySelectorAll("input").forEach(inp => inp.onchange = () => posa(inp.dataset.c, +inp.value));
+    d.querySelectorAll("[data-ara]").forEach(b => b.onclick = () => posa(b.dataset.ara, ara()));
+    ta.onfocus = () => { if (textTriat !== t) { textTriat = t; pintaPista(); document.querySelectorAll("#textos .sub-fila").forEach((e, k) => e.classList.toggle("triat", k === j)); } };
+    ta.onchange = () => { t.text = ta.value; desa(); pintaPista(); };
+    d.querySelector("[data-veure]").onclick = () => { cerca(t.inici); reprodueix(); R.atura = t.fi; };
+    d.querySelector("[data-treu]").onclick = () => { guio.textos.splice(j, 1); if (textTriat === t) textTriat = null; desa(); pintaTextos(); };
+    c.appendChild(d);
+  });
+  pintaPista();
+}
+
+$("nou-text").onclick = () => {
+  const a = ara(), t = { inici: a, fi: r2(Math.min(a + 3, Math.max(a + 0.5, totalMuntatge()))), text: "" };
+  guio.textos.push(t); ordenaTextos(); textTriat = t;
+  pintaTextos();
+  $("textos").querySelectorAll("textarea")[guio.textos.indexOf(t)].focus();
+};
+
+// ------------------------------------------------------------ afegir clip, música, títol
+function pintaGeneral() {
+  $("p-nom").value = guio.nom || "";
+  $("nom-cap").textContent = guio.nom || "Muntatge";
+  const F = FMT();
+  const fv = `${F.amplada}x${F.alcada}`;
+  if (![...$("p-format").options].some(o => o.value === fv)) $("p-format").add(new Option(`${F.amplada}×${F.alcada}`, fv));
+  $("p-format").value = fv;
+  $("p-fos").value = +guio.fos || 0;
+  $("p-fitxer").textContent = nomFitxer();
+  $("nou-clip").innerHTML = clips.map(c => `<option value="${esc(c.clip)}">${esc(c.clip)} (${fmt(c.durada)})</option>`).join("");
+  $("nova-musica").innerHTML = audios.length
+    ? audios.map(a => `<option value="${esc(a.nom)}">${esc(a.nom)} (${fmt(a.durada)})</option>`).join("")
+    : `<option value="">No hi ha àudios a la carpeta</option>`;
+  $("afegeix-musica").disabled = !audios.length;
+  $("vol-clips").value = guio.volum_clips ?? 1;
+  $("vol-clips-v").textContent = (+$("vol-clips").value).toFixed(2);}
+
+const nomFitxer = () => ((guio.nom || "").trim().replace(/[\\/:*?"<>|\x00-\x1f]+/g, "-").replace(/^[ .-]+|[ .-]+$/g, "") || "muntatge").slice(0, 120) + ".mp4";
+$("p-nom").onchange = e => {
+  guio.nom = e.target.value.trim() || "Muntatge";
+  document.title = `${guio.nom} — muntatge`; $("nom-cap").textContent = guio.nom; $("p-fitxer").textContent = nomFitxer();
+  desa();
+};
+$("p-nom").onkeydown = e => { if (e.key === "Enter") e.target.blur(); };
+$("nom-cap").onclick = () => $("p-nom").focus();
+$("p-format").onchange = e => {
+  const [w, h] = e.target.value.split("x").map(Number);
+  guio.format = { ...(guio.format || {}), amplada: w, alcada: h };
+  desa();
+};
+$("p-fos").onchange = e => { guio.fos = Math.max(0, +e.target.value || 0); desa(); };
+const insereix = bloc => {
+  const on = triat === null ? guio.segments.length : triat + 1;
+  guio.segments.splice(on, 0, bloc);
+  triat = on; desa(); pintaEditor();
+  const f = filera.find(x => x.seg === triat); if (f) cerca(f.inici);
+};
+$("afegeix-clip").onclick = () => {
+  const c = $("nou-clip").value; if (!c) return;
+  insereix({ clip: c, inici: 0, fi: durClip(c) });
+};
+$("afegeix-titol").onclick = () => {
+  insereix({ tipus: "titol", titol: "Títol", subtitol: "", durada: 3 });
+  $("t-titol").focus(); $("t-titol").select();
+};
+$("afegeix-musica").onclick = () => {
+  const f = $("nova-musica").value; if (!f) return;
+  const da = durAudio(f) || 30, tot = totalMuntatge();
+  const m = { fitxer: f, inici: r2(R.t), desde: 0, durada: r2(Math.min(da, Math.max(1, tot - R.t))), volum: 0.3, fos: 1 };
+  guio.musiques.push(m); musTriada = m; desa(); pintaEditorMusica();
+};
+$("vol-clips").oninput = () => $("vol-clips-v").textContent = (+$("vol-clips").value).toFixed(2);
+$("vol-clips").onchange = e => { guio.volum_clips = +e.target.value; desa(); };
+
+// ------------------------------------------------------------ teclat
+addEventListener("keydown", e => {
+  if (["INPUT", "TEXTAREA", "SELECT", "VIDEO", "BUTTON"].includes(e.target.tagName) && e.key === " ") return;
+  if (["INPUT", "TEXTAREA", "SELECT", "VIDEO"].includes(e.target.tagName)) return;
+  const fps = FMT().fps;
+  if (e.key === " ") { e.preventDefault(); commuta(); }
+  else if (e.key === "ArrowLeft") cerca(R.t - 1);
+  else if (e.key === "ArrowRight") cerca(R.t + 1);
+  else if (e.key === ",") { pausa(); cerca(R.t - 1 / fps); }
+  else if (e.key === ".") { pausa(); cerca(R.t + 1 / fps); }
+});
+
+$("exporta").onclick = () => fetch("/api/render", { method: "POST" }).then(consulta);
+
+// ------------------------------------------------------------ estat
+let proxiesFets = null;
+async function carregaGuio() {
+  const r = await (await fetch("/api/guio")).json();
+  guio = r.guio; clips = r.clips; audios = r.audios; mtimeConegut = r.guio_mtime;
+  guio.textos = guio.textos || [];
+  if (triat !== null && !guio.segments[triat]) triat = null;
+  guio.musiques = guio.musiques || [];
+  musTriada = null;
+  document.title = `${guio.nom || "Muntatge"} — muntatge`;
+  pintaGeneral(); pintaLlista(); pintaEditor(); pintaTextos(); pintaEditorMusica();
+  // trossos de música antics «fins al final»: fixa'n la durada
+  if (guio.musiques.some(m => m.durada == null)) { guio.musiques.forEach(m => { if (m.durada == null) m.durada = r2(musDur(m)); }); desa(); }
+}
+
+async function consulta() {
+  try {
+    const r = await (await fetch("/api/estat")).json();
+    $("guio-ruta").textContent = r.guio;
+    // canvis fets al guió des de fora (per exemple, editant el JSON)
+    if (!pendent && mtimeConegut !== null && r.guio_mtime !== mtimeConegut) await carregaGuio();
+    // quan acaben les còpies de previsualització, recarrega els vídeos
+    const pr = r.proxies || {};
+    if (proxiesFets !== null && pr.fets !== proxiesFets && pr.fets === pr.total) {
+      vids().forEach(v => { delete v.dataset.src; delete v.dataset.key; });
+      cerca(R.t); pintaLlista();
+    }
+    proxiesFets = pr.fets;
+    const e = $("estat");
+    $("obre-mp4").style.display = r.exportacio === "cap" ? "none" : "";
+    e.title = "";
+    if (r.renderitzant) { e.className = "treballant"; e.textContent = "Exportant… " + (r.missatges.at(-1) || ""); }
+    else if (r.error) { e.className = "error"; e.textContent = "Error en exportar: " + r.error.split("\n").slice(0, 2).join(" · "); e.title = r.error; }
+    else if (pr.total && pr.fets < pr.total) { e.className = "treballant"; e.textContent = `Preparant la previsualització (${pr.fets}/${pr.total}): ${pr.actual || ""}…`; }
+    else if (r.exportacio === "al_dia") { e.className = ""; e.textContent = "MP4 exportat i al dia"; }
+    else if (r.exportacio === "desactualitzada") { e.className = ""; e.textContent = "Hi ha canvis que no són a l'MP4 exportat"; }
+    else { e.className = ""; e.textContent = "Previsualització en directe · encara no s'ha exportat l'MP4"; }
+    $("exporta").disabled = !!r.renderitzant;
+  } catch { $("estat").className = "error"; $("estat").textContent = "Sense connexió amb el servidor"; }
+}
+
+(async () => {
+  await carregaGuio();
+  consulta(); setInterval(consulta, 1500);
+})();
+</script>
+</body>
+</html>
