@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Muntatge</title>
 <style>
-  :root { --fons:#111; --panell:#1b1b1b; --panell2:#232323; --vora:#2e2e2e; --text:#e8e8e8; --suau:#8a8a8a; --accent:#f5b83d; --perill:#ff6b6b; }
+  :root { color-scheme:dark; --fons:#111; --panell:#1b1b1b; --panell2:#232323; --vora:#2e2e2e; --text:#e8e8e8; --suau:#8a8a8a; --accent:#f5b83d; --perill:#ff6b6b; }
   * { box-sizing: border-box; }
   body { margin:0; background:var(--fons); color:var(--text); font:14px/1.4 -apple-system, system-ui, sans-serif; }
   header { display:flex; align-items:center; gap:14px; padding:10px 20px; border-bottom:1px solid var(--vora); position:sticky; top:0; background:var(--fons); z-index:5; }
@@ -28,7 +28,33 @@
   input[type=number] { width:84px; font-variant-numeric:tabular-nums; }
   input[type=range] { accent-color:var(--accent); }
   main { display:grid; grid-template-columns:minmax(0, 1.25fr) minmax(380px, 1fr); gap:22px; padding:18px 20px; max-width:1600px; margin:0 auto; }
-  @media (max-width: 1000px) { main { grid-template-columns:1fr; } }
+  #dalt { background:var(--fons); }
+  .llista { overflow-y:auto; overscroll-behavior:contain; margin-top:12px; border:1px solid var(--vora); border-radius:6px; }
+  .llista thead th { position:sticky; top:0; background:var(--panell); z-index:2; }
+  .llista table { margin-top:0; }
+  @media (min-width: 761px) {
+    /* La pàgina no es desplaça: només ho fan la llista i la columna dreta */
+    body { height:100vh; display:flex; flex-direction:column; overflow:hidden; }
+    header { flex:none; }
+    main { flex:1; min-height:0; width:100%; grid-template-rows:minmax(0, 1fr); padding-bottom:0; }
+    main > section { display:flex; flex-direction:column; min-height:0; }
+    main > aside { overflow-y:auto; min-height:0; overscroll-behavior:contain; }
+    #dalt, .afegir, main > section > .pista { flex:none; }
+    .llista { flex:1 1 0; min-height:0; }
+    main > section > .pista { margin:8px 0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+    .escena { max-height:max(150px, min(56vh, calc(100vh - 560px))); margin:0 auto; }
+  }
+  @media (min-width: 761px) and (max-width: 1000px) { main { grid-template-columns:minmax(0, 1.1fr) minmax(320px, 1fr); gap:14px; } }
+  @media (max-width: 760px) {
+    /* Finestra estreta: una columna, amb la previsualització enganxada a dalt */
+    main { display:block; padding-top:0; }
+    main > section { display:contents; }
+    #dalt { position:sticky; top:52px; z-index:4; padding:10px 0; }
+    header { height:52px; }
+    .escena { max-height:34vh; margin:0 auto; }
+    .llista { max-height:45vh; }
+    aside { margin-top:16px; }
+  }
   h2 { font-size:12px; text-transform:uppercase; letter-spacing:.06em; color:var(--suau); font-weight:600; margin:0 0 10px; }
   .panell { background:var(--panell); border:1px solid var(--vora); border-radius:8px; padding:14px; margin-bottom:16px; }
   .reproductor { background:#000; border-radius:8px; overflow:hidden; aspect-ratio:16/9; display:flex; align-items:center; justify-content:center; }
@@ -81,7 +107,7 @@
   .retall .cap { position:absolute; top:-4px; bottom:-4px; width:2px; background:#fff; pointer-events:none; z-index:3; }
   .marca { position:absolute; top:0; bottom:0; background:rgba(108,180,255,.16); border-top:5px solid #6cb4ff; pointer-events:none; z-index:1; }
   .marca.activa { background:rgba(108,180,255,.32); }
-  .text-actual { min-height:26px; margin-top:8px; display:flex; gap:6px; flex-wrap:wrap; }
+  .text-actual { flex:1; min-width:0; height:24px; display:flex; gap:6px; overflow:hidden; white-space:nowrap; }
   .text-actual span { background:#3d6fa8; border:1px solid #6cb4ff; color:#fff; border-radius:4px; padding:2px 8px; font-size:13px; }
   .xip { display:inline-block; background:#3d6fa8; border:1px solid #6cb4ff; color:#fff; border-radius:9px; padding:0 7px; font-size:11px; }
   .pista-textos .txt.actiu { box-shadow:0 0 0 2px #fff; }
@@ -125,6 +151,7 @@
 </header>
 <main>
   <section>
+    <div id="dalt">
     <div class="escena" id="escena">
       <video id="vA" preload="auto" playsinline></video>
       <video id="vB" preload="auto" playsinline></video>
@@ -135,15 +162,15 @@
       <div class="gran-play" id="gran-play">▶</div>
     </div>
     <div id="audios" hidden></div>
-    <div class="text-actual" id="text-actual"></div>
-    <div class="temps"><button id="play" title="Reprodueix / pausa (espai)">▶</button><span id="ara">0:00.00</span><span style="flex:1"></span><span id="total">0:00.00</span></div>
+    <div class="temps"><button id="play" title="Reprodueix / pausa (espai)">▶</button><span id="ara">0:00.00</span><div class="text-actual" id="text-actual"></div><span id="total">0:00.00</span></div>
     <div class="linia" id="linia"><div id="capcal"></div></div>
     <div class="pista-textos" id="pista-textos" title="Textos: arrossega'ls per moure'ls"></div>
     <div class="pista-musica" id="pista-musica" title="Música: arrossega per moure, estira les vores per escurçar"></div>
-    <table>
+    </div>
+    <div class="llista" id="llista"><table>
       <thead><tr><th></th><th>#</th><th></th><th>Segment</th><th>Tall</th><th>Comença</th><th>Durada</th><th>Textos</th></tr></thead>
       <tbody id="files"></tbody>
-    </table>
+    </table></div>
     <div class="afegir">
       <select id="nou-clip" class="creix" style="flex:1"></select>
       <button id="afegeix-clip" title="S'afegeix després del bloc seleccionat (o al final)">+ Afegeix clip</button>
@@ -278,8 +305,12 @@ function pintaLlista() {
         const de = f.seg;
         let desti = null;
         tr.classList.add("arrossegant");
+        let pas = 0;
+        const rodet = setInterval(() => { if (pas) $("llista").scrollTop += pas; }, 16);
         const mou = ev => {
           netejaDrag(true); desti = null;
+          const ll = $("llista"), rl = ll.getBoundingClientRect();
+          pas = ev.clientY < rl.top + 50 ? -10 : ev.clientY > rl.bottom - 30 ? 10 : 0;
           const fila = document.elementFromPoint(ev.clientX, ev.clientY)?.closest("tr.fila");
           if (!fila) return;
           const ff = filera[+fila.dataset.k];
@@ -290,7 +321,7 @@ function pintaLlista() {
         };
         const fi = () => {
           removeEventListener("pointermove", mou); removeEventListener("pointerup", fi);
-          netejaDrag();
+          clearInterval(rodet); netejaDrag();
           if (desti === null) return;
           if (desti > de) desti--;
           if (desti === de) return;
@@ -314,6 +345,7 @@ function pintaLlista() {
   pintaMusica();
   refrescaReproductor();
   actualitza();
+  pintaEscena();
 }
 
 function netejaDrag(nomesMarques = false) {
@@ -337,7 +369,19 @@ function actualitza() {
     ta.dataset.v = JSON.stringify(nous);
     ta.innerHTML = nous.map(x => `<span>T · ${esc(x)}</span>`).join("");
   }
-  document.querySelectorAll("tr.fila").forEach(e => e.classList.toggle("actiu", +e.dataset.k === actiu));
+  const files = $("files").children;
+  if (!files[actiu]?.classList.contains("actiu")) {
+    for (const e of files) e.classList.toggle("actiu", +e.dataset.k === actiu);
+    if (R.playing) mostraFila(actiu);
+  }
+}
+
+// desplaça només la llista, i només si la fila no es veu
+function mostraFila(k) {
+  const tr = $("files").children[k], l = $("llista"); if (!tr) return;
+  const a = tr.getBoundingClientRect(), b = l.getBoundingClientRect(), cap = l.querySelector("thead").offsetHeight;
+  if (a.top < b.top + cap) l.scrollTop += a.top - b.top - cap;
+  else if (a.bottom > b.bottom) l.scrollTop += a.bottom - b.bottom;
 }
 
 $("linia").addEventListener("pointerdown", e => {
@@ -364,14 +408,22 @@ function itemA(t) {
   return Math.max(0, filera.length - 1);
 }
 
+// En arrossegar el capçal arriben molts salts seguits: mentre el vídeo en fa un,
+// només es recorda l'últim demanat, en lloc de descodificar-los tots.
+function salta(el, t) {
+  if (el.seeking) { el._salt = t; return; }
+  el._salt = null; el.currentTime = t;
+}
+vids().forEach(v => v.addEventListener("seeked", () => { if (v._salt != null) salta(v, v._salt); }));
+
 function prepara(el, f, local) {
   const src = `/clip/${encodeURIComponent(f.clip)}`;
   const t = f.ini + local * f.vel;
   el.dataset.key = clauItem(f);
-  const posa = () => { el.currentTime = t; el.playbackRate = f.vel; };
+  const posa = () => { salta(el, t); el.playbackRate = f.vel; };
   if (el.dataset.src !== src) {
-    el.dataset.src = src; el.src = src;
-    el.addEventListener("loadedmetadata", posa, { once: true });
+    el.dataset.src = src; el._salt = null; el.src = src;
+    el.onloadedmetadata = posa;
   } else posa();
 }
 
@@ -390,7 +442,8 @@ function cerca(t) {
     prepara(el, f, R.t - f.inici);
     if (R.playing) el.play().catch(() => {});
   }
-  precarregaSeguent();
+  clearTimeout(R.espera);
+  if (R.playing) precarregaSeguent(); else R.espera = setTimeout(precarregaSeguent, 300);
   pintaEscena(); musica(); actualitza();
 }
 
@@ -440,9 +493,9 @@ function bucle(ts) {
     if (R.atura !== null && R.t >= R.atura) pausa();
     musica();
     actualitza();
+    pintaEscena();  // aturat no cal repintar: ho fan cerca() i els canvis
   }
   R.last = ts;
-  if (filera.length) pintaEscena();
 }
 requestAnimationFrame(bucle);
 
@@ -618,6 +671,7 @@ let font = null;  // vídeo del clip original
 function tria(i) {
   triat = i;
   document.querySelectorAll("tr.fila, #linia .bloc").forEach(e => e.classList.toggle("triat", filera[+e.dataset.k].seg === i));
+  mostraFila(filera.findIndex(f => f.seg === i));
   pintaEditor();
 }
 

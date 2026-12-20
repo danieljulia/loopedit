@@ -9,6 +9,7 @@ Tot el que genera va a CARPETA/muntatge/.
 """
 
 import argparse
+import functools
 import hashlib
 import json
 import os
@@ -29,7 +30,7 @@ EINA = Path(__file__).resolve().parent
 EXTENSIONS = {".mp4", ".mov", ".m4v", ".mkv", ".avi", ".webm", ".mts", ".mpg", ".mpeg"}
 EXT_AUDIO = {".mp3", ".m4a", ".aac", ".wav", ".aif", ".aiff", ".flac", ".ogg", ".opus"}
 FONT = "/System/Library/Fonts/Helvetica.ttc"
-VERSIO_RENDER = "1"  # canvia-ho per invalidar la memòria cau
+VERSIO_RENDER = "2"  # canvia-ho per invalidar la memòria cau
 
 
 # ---------------------------------------------------------------- utilitats
@@ -52,10 +53,36 @@ def sonda(fitxer):
 
 
 def ffmpeg(args, cwd):
-    res = subprocess.run(["ffmpeg", "-hide_banner", "-loglevel", "error", "-y", *args],
+    # «nice»: si l'ordinador va just, les altres aplicacions passen davant
+    res = subprocess.run(["nice", "-n", "10", "ffmpeg", "-nostdin", "-hide_banner", "-loglevel", "error", "-y", *args],
                          cwd=cwd, capture_output=True, text=True)
     if res.returncode != 0:
         raise RuntimeError("ffmpeg ha fallat:\n" + res.stderr.strip()[-2000:])
+
+
+# Les feines pesades (còpies de previsualització i exportació) es fan d'una en una.
+FEINA_PESADA = threading.Lock()
+
+
+@functools.cache
+def te_maquinari():
+    """Si el xip de vídeo del Mac (VideoToolbox) pot codificar H.264. Gasta unes 10 vegades
+    menys CPU que fer-ho per programari; si no hi és, es fa servir libx264."""
+    res = subprocess.run(["ffmpeg", "-nostdin", "-hide_banner", "-loglevel", "error", "-f", "lavfi",
+                          "-i", "color=black:s=640x360:r=30:d=0.2", "-c:v", "h264_videotoolbox",
+                          "-b:v", "1M", "-f", "null", "-"], capture_output=True)
+    return res.returncode == 0
+
+
+def ffmpeg_video(entrada, resta, cwd):
+    """ffmpeg sobre un clip original, descodificant-lo per maquinari si es pot."""
+    with FEINA_PESADA:
+        if te_maquinari():
+            try:
+                return ffmpeg(["-hwaccel", "videotoolbox", *entrada, *resta], cwd)
+            except RuntimeError:
+                pass  # algun format que el maquinari no admet: per programari
+        ffmpeg([*entrada, *resta], cwd)
 
 
 def dir_projecte(carpeta):
@@ -208,10 +235,12 @@ def nou(carpeta, titol, forca=False, musica=None):
     proj = dir_projecte(carpeta)
     guio = proj / "muntatge.json"
     if guio.exists() and not forca:
-        dades = normalitza(json.loads(guio.read_text()))
+        original = guio.read_text()
+        dades = normalitza(json.loads(original))
         if titol:
             dades["nom"] = titol
-        guio.write_text(json.dumps(dades, ensure_ascii=False, indent=2) + "\n")
+        if dades != json.loads(original):  # si no canvia res, l'MP4 exportat continua al dia
+            guio.write_text(json.dumps(dades, ensure_ascii=False, indent=2) + "\n")
         print(f"El guió ja existia{'; he canviat el nom del projecte' if titol else ''}: {guio}")
         return guio
 
@@ -344,8 +373,17 @@ def _filtres_audio(durada, fos_in, fos_out):
     return ",".join(f)
 
 
-CODIF = ["-c:v", "libx264", "-preset", "veryfast", "-crf", "20", "-pix_fmt", "yuv420p",
-         "-c:a", "aac", "-b:a", "192k", "-ar", "48000", "-ac", "2"]
+def codif(fmt):
+    """Opcions de codificació de l'exportació. Tots els blocs han de fer servir les mateixes,
+    perquè després s'uneixen sense recodificar."""
+    if te_maquinari():
+        punts = fmt["amplada"] * fmt["alcada"] * fmt["fps"] / (1920 * 1080 * 30)
+        video = ["-c:v", "h264_videotoolbox", "-profile:v", "high", "-b:v", f"{int(12000 * punts ** 0.75)}k"]
+    else:
+        video = ["-c:v", "libx264", "-preset", "veryfast", "-crf", "20"]
+    return [*video, "-pix_fmt", "yuv420p",
+            "-color_range", "tv", "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709",
+            "-c:a", "aac", "-b:a", "192k", "-ar", "48000", "-ac", "2"]
 
 
 def render_titol(seg, fmt, cache, tl, registre):
@@ -354,7 +392,7 @@ def render_titol(seg, fmt, cache, tl, registre):
     titol = (seg.get("titol") or "").strip()
     sub = (seg.get("subtitol") or "").strip()
     durada = float(seg.get("durada") or 3)
-    clau = _clau(VERSIO_RENDER, "titol", titol, sub, fmt, durada, tl)
+    clau = _clau(VERSIO_RENDER, codif(fmt), "titol", titol, sub, fmt, durada, tl)
     sortida = cache / f"titol_{clau}.mp4"
     if sortida.exists():
         return sortida, durada
@@ -382,7 +420,7 @@ def render_titol(seg, fmt, cache, tl, registre):
         f"fade=t=in:st=0:d={fos}", f"fade=t=out:st={durada - fos:.3f}:d={fos}", "format=yuv420p"])
     ffmpeg(["-f", "lavfi", "-i", f"color=black:s={W}x{H}:r={F}:d={durada}",
             "-f", "lavfi", "-i", "anullsrc=r=48000:cl=stereo",
-            "-vf", vf, "-t", str(durada), *CODIF, f"tmp_{sortida.name}"], cwd=cache)
+            "-vf", vf, "-t", str(durada), *codif(fmt), f"tmp_{sortida.name}"], cwd=cache)
     (cache / f"tmp_{sortida.name}").rename(sortida)
     return sortida, durada
 
@@ -430,7 +468,7 @@ def render(carpeta, registre=print):
         st = font.stat()
         dur_final = durada / velocitat
         tl = textos_peca(textos, desde, dur_final)
-        clau = _clau(VERSIO_RENDER, seg, fmt, fos_in, fos_out, str(font), st.st_mtime, st.st_size, tl)
+        clau = _clau(VERSIO_RENDER, codif(fmt), seg, fmt, fos_in, fos_out, str(font), st.st_mtime, st.st_size, tl)
         sortida = cache / f"seg_{clau}.mp4"
         if not sortida.exists():
             registre(f"Segment {i}/{len(dades['segments'])}: {seg['clip']} "
@@ -455,8 +493,8 @@ def render(carpeta, registre=print):
             else:
                 entrades += ["-f", "lavfi", "-i", "anullsrc=r=48000:cl=stereo"]
                 mapa = ["-filter_complex", f"[0:v]{vf}[v]", "-map", "[v]", "-map", "1:a"]
-            ffmpeg([*entrades, *mapa, "-t", f"{dur_final:.3f}", *CODIF, f"tmp_{sortida.name}"],
-                   cwd=cache)
+            ffmpeg_video(entrades, [*mapa, "-t", f"{dur_final:.3f}", *codif(fmt), f"tmp_{sortida.name}"],
+                         cwd=cache)
             (cache / f"tmp_{sortida.name}").rename(sortida)
         detall = f"{fmt_temps(inici)}–{fmt_temps(fi)}" + (f" ×{velocitat:g}" if velocitat != 1 else "")
         peces.append((sortida, seg.get("nom") or seg["clip"], detall, sonda(sortida)[0], i - 1))
@@ -513,16 +551,11 @@ def render(carpeta, registre=print):
     fitxer_final = proj / nom_fitxer(dades)
     tmp_final.replace(fitxer_final)
 
-    # Miniatures i línia de temps
+    # Línia de temps
     linia, t = [], 0.0
     for idx, (fitxer, etiqueta, detall, durada, seg_i) in enumerate(peces):
-        mini = minis / f"{fitxer.stem}.jpg"
-        if not mini.exists():
-            ffmpeg(["-ss", f"{durada / 2:.3f}", "-i", fitxer.name, "-frames:v", "1",
-                    "-vf", "scale=320:-2", str(mini)], cwd=cache)
         linia.append({"index": idx, "seg": seg_i, "etiqueta": etiqueta, "detall": detall,
-                      "inici": round(t, 3), "durada": round(durada, 3),
-                      "miniatura": f"miniatures/{mini.name}"})
+                      "inici": round(t, 3), "durada": round(durada, 3)})
         t += durada
 
     # Neteja de la memòria cau
@@ -556,12 +589,15 @@ def fes_proxy(proj, clip):
     sortida.parent.mkdir(exist_ok=True)
     tmp = sortida.with_name("tmp-" + sortida.name)
     _, te_audio = sonda(clip)
-    ffmpeg(["-i", str(clip), "-map", "0:v:0", *(["-map", "0:a:0"] if te_audio else []),
+    if te_maquinari():
+        video = ["-c:v", "h264_videotoolbox", "-b:v", "2500k", "-g", "15"]
+    else:
+        video = ["-c:v", "libx264", "-preset", "veryfast", "-crf", "27", "-g", "15"]
+    ffmpeg_video(["-i", str(clip)], ["-map", "0:v:0", *(["-map", "0:a:0"] if te_audio else []),
             "-vf", "scale='min(960,iw)':'min(960,ih)':force_original_aspect_ratio=decrease,"
                    "scale=trunc(iw/2)*2:trunc(ih/2)*2,format=yuv420p",
-            "-c:v", "libx264", "-preset", "veryfast", "-crf", "27", "-g", "15",
-            "-c:a", "aac", "-b:a", "128k", "-ac", "2", "-movflags", "+faststart", str(tmp)],
-           cwd=proj)
+            *video, "-c:a", "aac", "-b:a", "128k", "-ac", "2", "-movflags", "+faststart", str(tmp)],
+            cwd=proj)
     tmp.replace(sortida)
     return sortida
 
@@ -571,6 +607,7 @@ class Estat:
         self.carpeta = Path(carpeta).resolve()
         self.proj = dir_projecte(carpeta)
         self.lock = threading.Lock()
+        self.torn_fotogrames = threading.Semaphore(2)
         self.renderitzant = False
         self.error = None
         self.missatges = []
@@ -640,7 +677,7 @@ def fes_handler(estat):
             self.end_headers()
             self.wfile.write(cos)
 
-        def _fitxer(self, ruta, tipus):
+        def _fitxer(self, ruta, tipus, cau="no-store"):
             if not ruta.is_file():
                 self.send_error(HTTPStatus.NOT_FOUND)
                 return
@@ -667,7 +704,7 @@ def fes_handler(estat):
             self.send_header("Content-Type", tipus)
             self.send_header("Accept-Ranges", "bytes")
             self.send_header("Content-Length", str(fi - inici + 1))
-            self.send_header("Cache-Control", "no-store")
+            self.send_header("Cache-Control", cau)
             self.end_headers()
             try:
                 with open(ruta, "rb") as f:
@@ -732,19 +769,21 @@ def fes_handler(estat):
                 if ruta.parent != estat.carpeta or not ruta.is_file():
                     return self.send_error(HTTPStatus.NOT_FOUND)
                 st = ruta.stat()
-                proxy = ruta_proxy(estat.proj, ruta)
-                if proxy.exists():
-                    ruta = proxy
+                # la clau és la de l'original: no s'ha de refer quan acaba la còpia lleugera
                 h = hashlib.sha1(f"{ruta}|{st.st_mtime}|{t:.2f}".encode()).hexdigest()[:12]
                 mini = estat.proj / "miniatures" / f"fot-{h}.jpg"
-                if not mini.exists():
-                    mini.parent.mkdir(exist_ok=True)
-                    try:
-                        ffmpeg(["-ss", f"{t:.3f}", "-i", str(ruta), "-frames:v", "1",
-                                "-vf", "scale=320:-2", str(mini)], cwd=estat.proj)
-                    except RuntimeError:
-                        return self.send_error(HTTPStatus.INTERNAL_SERVER_ERROR)
-                return self._fitxer(mini, "image/jpeg")
+                with estat.torn_fotogrames:  # poques alhora: el navegador les demana totes de cop
+                    if not mini.exists():
+                        mini.parent.mkdir(exist_ok=True)
+                        proxy = ruta_proxy(estat.proj, ruta)
+                        tmp = mini.with_name(f"tmp-{threading.get_ident()}-{mini.name}")
+                        try:
+                            ffmpeg(["-ss", f"{t:.3f}", "-i", str(proxy if proxy.exists() else ruta),
+                                    "-frames:v", "1", "-vf", "scale=320:-2", str(tmp)], cwd=estat.proj)
+                            tmp.replace(mini)
+                        except (RuntimeError, OSError):
+                            return self.send_error(HTTPStatus.INTERNAL_SERVER_ERROR)
+                return self._fitxer(mini, "image/jpeg", "max-age=86400")
             if cami == "/sortida.mp4":
                 final = estat.fitxer_exportat()
                 if final is None:

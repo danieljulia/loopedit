@@ -91,4 +91,10 @@ S'obre a http://127.0.0.1:8777 (es pot canviar amb `--port`; si el port està oc
 
 Teclat: `espai` reprodueix o pausa, `←` `→` salten 1 s, `,` `.` salten un fotograma.
 
-La qualitat de l'exportació és bona per compartir (x264 `veryfast`, CRF 20). Per a una versió final més polida, cal canviar `CODIF` a `muntatge.py` (per exemple, `-preset slow -crf 18`).
+La part de dalt (previsualització, línia de temps i pistes) sempre queda a la vista: només es desplacen la llista de blocs i la columna dreta.
+
+## Rendiment i qualitat
+
+En un Mac, els clips es llegeixen i es codifiquen amb el xip de vídeo (VideoToolbox), que gasta molta menys CPU que fer-ho per programari. Si no està disponible, es fa servir `libx264`. Les feines pesades es fan d'una en una i amb prioritat baixa.
+
+La qualitat de l'exportació és bona per compartir (uns 12 Mbps a 1080p). Es pot canviar a la funció `codif` de `muntatge.py`.
