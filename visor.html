@@ -17,7 +17,15 @@
   .afegir { display:flex; flex-wrap:wrap; gap:8px; margin-top:12px; }
   #p-nom { font-weight:600; }
   #estat { color:var(--suau); font-size:13px; flex:1; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  #barra { position:absolute; left:0; right:0; bottom:-1px; height:4px; background:var(--panell2); display:none; }
+  #barra div { height:100%; width:0; background:var(--accent); transition:width .5s linear; }
+  #carregant { position:fixed; inset:0; z-index:20; background:var(--fons); display:flex; flex-direction:column; align-items:center; justify-content:center; gap:14px; color:var(--suau); }
+  .roda { width:34px; height:34px; border-radius:50%; border:3px solid rgba(255,255,255,.2); border-top-color:var(--accent); animation:gira .9s linear infinite; }
+  @keyframes gira { to { transform:rotate(360deg); } }
+  #esc-roda { position:absolute; left:50%; top:50%; margin:-17px 0 0 -17px; pointer-events:none; visibility:hidden; }
+  #esc-roda.visible { visibility:visible; transition:visibility 0s .3s; }
   #estat.treballant { color:var(--accent); }
+  #estat.fet { color:#5fd39a; }
   #estat.error { color:var(--perill); }
   button, select, input { font:inherit; color:var(--text); }
   button { background:var(--panell2); border:1px solid var(--vora); border-radius:6px; padding:5px 11px; cursor:pointer; white-space:nowrap; }
@@ -154,7 +162,9 @@
   <div id="estat">Carregant…</div>
   <a id="obre-mp4" href="/sortida.mp4" target="_blank">Obre l'MP4</a>
   <button id="exporta" title="Genera el vídeo final (sortida.mp4) amb ffmpeg">Exporta MP4</button>
+  <div id="barra" role="progressbar" aria-valuemin="0" aria-valuemax="100"><div></div></div>
 </header>
+<div id="carregant" role="status"><div class="roda"></div><div id="carregant-text">Carregant el projecte…</div></div>
 <main>
   <section>
     <div id="dalt">
@@ -165,6 +175,7 @@
       <div class="textos" id="esc-textos"></div>
       <div class="centre" id="esc-centre"></div>
       <div class="negre" id="esc-negre"></div>
+      <div class="roda" id="esc-roda"></div>
       <div class="gran-play" id="gran-play">▶</div>
     </div>
     <div id="audios" hidden></div>
@@ -418,6 +429,13 @@ function itemA(t) {
 
 // En arrossegar el capçal arriben molts salts seguits: mentre el vídeo en fa un,
 // només es recorda l'últim demanat, en lloc de descodificar-los tots.
+function pintaRoda() {  // el CSS espera 0,3 s abans de mostrar-la, perquè no faci pampallugues
+  const el = vids()[R.act];
+  $("esc-roda").classList.toggle("visible", esClip(filera[R.cur]) && !el.error && (el.seeking || el.readyState < 2));
+}
+["loadstart", "seeking", "waiting", "seeked", "loadeddata", "canplay", "playing", "error"]
+  .forEach(n => vids().forEach(v => v.addEventListener(n, pintaRoda)));
+
 function salta(el, t) {
   if (el.seeking) { el._salt = t; return; }
   el._salt = null; el.currentTime = t;
@@ -452,7 +470,7 @@ function cerca(t) {
   }
   clearTimeout(R.espera);
   if (R.playing) precarregaSeguent(); else R.espera = setTimeout(precarregaSeguent, 300);
-  pintaEscena(); musica(); actualitza();
+  pintaEscena(); musica(); actualitza(); pintaRoda();
 }
 
 function avanca() {
@@ -467,6 +485,7 @@ function avanca() {
     if (nou !== vell) vell.pause();
     nou.play().catch(() => {});
   } else vell.pause();
+  pintaRoda();
   precarregaSeguent();
 }
 
@@ -1011,7 +1030,16 @@ async function carregaGuio() {
   if (guio.musiques.some(m => m.durada == null)) { guio.musiques.forEach(m => { if (m.durada == null) m.durada = r2(musDur(m)); }); desa(); }
 }
 
+function barra(part) {  // null l'amaga
+  const b = $("barra"), p = Math.round((part || 0) * 100);
+  b.style.display = part === null ? "none" : "block";
+  b.firstElementChild.style.width = `${p}%`; b.setAttribute("aria-valuenow", p);
+  return p;
+}
+
+let exportava = false, avisFet = 0, properaConsulta = null;
 async function consulta() {
+  let espera = 1500;
   try {
     const r = await (await fetch("/api/estat")).json();
     $("guio-ruta").textContent = r.guio;
@@ -1027,19 +1055,33 @@ async function consulta() {
     const e = $("estat");
     $("obre-mp4").style.display = r.exportacio === "cap" ? "none" : "";
     e.title = "";
-    if (r.renderitzant) { e.className = "treballant"; e.textContent = "Exportant… " + (r.missatges.at(-1) || ""); }
+    const preparant = pr.total && pr.fets < pr.total;
+    if (!r.renderitzant) barra(preparant ? pr.fets / pr.total : null);
+    if (r.renderitzant || preparant) espera = 500;
+    if (r.renderitzant) { e.className = "treballant"; e.textContent = `Exportant… ${barra(r.progres)} % · ${r.missatges.at(-1) || ""}`; }
     else if (r.error) { e.className = "error"; e.textContent = "Error en exportar: " + r.error.split("\n").slice(0, 2).join(" · "); e.title = r.error; }
-    else if (pr.total && pr.fets < pr.total) { e.className = "treballant"; e.textContent = `Preparant la previsualització (${pr.fets}/${pr.total}): ${pr.actual || ""}…`; }
+    else if (preparant) { e.className = "treballant"; e.textContent = `Preparant la previsualització (${pr.fets}/${pr.total}): ${pr.actual || ""}…`; }
     else if (r.exportacio === "al_dia") { e.className = ""; e.textContent = "MP4 exportat i al dia"; }
     else if (r.exportacio === "desactualitzada") { e.className = ""; e.textContent = "Hi ha canvis que no són a l'MP4 exportat"; }
     else { e.className = ""; e.textContent = "Previsualització en directe · encara no s'ha exportat l'MP4"; }
     $("exporta").disabled = !!r.renderitzant;
-  } catch { $("estat").className = "error"; $("estat").textContent = "Sense connexió amb el servidor"; }
+    $("exporta").textContent = r.renderitzant ? `Exportant ${Math.round(r.progres * 100)} %` : "Exporta MP4";
+    if (exportava && !r.renderitzant && !r.error) avisFet = Date.now() + 8000;
+    exportava = r.renderitzant;
+    if (!r.renderitzant && Date.now() < avisFet && r.exportacio === "al_dia") { e.className = "fet"; e.textContent = "✓ Vídeo creat: " + r.fitxer.split("/").pop(); }
+  } catch { $("estat").className = "error"; $("estat").textContent = "Sense connexió amb el servidor"; barra(null); }
+  clearTimeout(properaConsulta); properaConsulta = setTimeout(consulta, espera);
 }
 
 (async () => {
-  await carregaGuio();
-  consulta(); setInterval(consulta, 1500);
+  try { await carregaGuio(); }
+  catch (e) {
+    $("carregant").firstElementChild.remove();
+    $("carregant-text").textContent = "No s'ha pogut carregar el projecte. Comprova que el servidor està en marxa i recarrega la pàgina.";
+    throw e;
+  }
+  $("carregant").remove();
+  consulta();
 })();
 </script>
 </body>

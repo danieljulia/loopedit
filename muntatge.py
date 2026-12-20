@@ -52,12 +52,22 @@ def sonda(fitxer):
     return durada, te_audio
 
 
-def ffmpeg(args, cwd):
+def ffmpeg(args, cwd, avis=None):
+    """Executa ffmpeg. «avis», si n'hi ha, rep els segons de vídeo que ja ha fet."""
     # «nice»: si l'ordinador va just, les altres aplicacions passen davant
-    res = subprocess.run(["nice", "-n", "10", "ffmpeg", "-nostdin", "-hide_banner", "-loglevel", "error", "-y", *args],
-                         cwd=cwd, capture_output=True, text=True)
-    if res.returncode != 0:
-        raise RuntimeError("ffmpeg ha fallat:\n" + res.stderr.strip()[-2000:])
+    proc = subprocess.Popen(["nice", "-n", "10", "ffmpeg", "-nostdin", "-hide_banner", "-loglevel", "error",
+                             *(["-progress", "pipe:1"] if avis else []), "-y", *args],
+                            cwd=cwd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors="replace")
+    sortida = []
+    with proc:
+        for linia in proc.stdout:
+            m = re.match(r"out_time_ms=(\d+)", linia)  # malgrat el nom, són microsegons
+            if m and avis:
+                avis(int(m.group(1)) / 1e6)
+            elif not re.match(r"\w+=\s*\S*\s*$", linia):
+                sortida.append(linia)
+    if proc.returncode != 0:
+        raise RuntimeError("ffmpeg ha fallat:\n" + "".join(sortida).strip()[-2000:])
 
 
 # Les feines pesades (còpies de previsualització i exportació) es fan d'una en una.
@@ -74,15 +84,15 @@ def te_maquinari():
     return res.returncode == 0
 
 
-def ffmpeg_video(entrada, resta, cwd):
+def ffmpeg_video(entrada, resta, cwd, avis=None):
     """ffmpeg sobre un clip original, descodificant-lo per maquinari si es pot."""
     with FEINA_PESADA:
         if te_maquinari():
             try:
-                return ffmpeg(["-hwaccel", "videotoolbox", *entrada, *resta], cwd)
+                return ffmpeg(["-hwaccel", "videotoolbox", *entrada, *resta], cwd, avis)
             except RuntimeError:
                 pass  # algun format que el maquinari no admet: per programari
-        ffmpeg([*entrada, *resta], cwd)
+        ffmpeg([*entrada, *resta], cwd, avis)
 
 
 def dir_projecte(carpeta):
@@ -425,7 +435,15 @@ def render_titol(seg, fmt, cache, tl, registre):
     return sortida, durada
 
 
-def render(carpeta, registre=print):
+def durada_bloc(carpeta, seg):
+    if es_titol(seg):
+        return float(seg.get("durada") or 3)
+    fi = float(seg.get("fi") or durada_de(Path(carpeta) / seg["clip"]))
+    return max(0.0, fi - float(seg.get("inici") or 0)) / float(seg.get("velocitat") or 1)
+
+
+def render(carpeta, registre=print, progres=lambda p: None):
+    """Exporta l'MP4. «progres» rep la part feta, de 0 a 1."""
     carpeta = Path(carpeta).resolve()
     proj = dir_projecte(carpeta)
     dades = llegeix_guio(carpeta)
@@ -442,8 +460,15 @@ def render(carpeta, registre=print):
     F = fmt["fps"]
     desde = 0.0  # on comença cada peça dins el muntatge
 
-    # Segments
-    for i, seg in enumerate(dades.get("segments") or [], 1):
+    # Segments: són el 95 % del progrés; la resta és unir-los i afegir la música
+    blocs = dades.get("segments") or []
+    previst = sum(durada_bloc(carpeta, b) for b in blocs if es_titol(b) or (carpeta / b["clip"]).exists()) or 1
+
+    def avisa(fet):
+        progres(min(0.95, 0.95 * (desde + fet) / previst))
+
+    for i, seg in enumerate(blocs, 1):
+        avisa(0)
         if es_titol(seg):
             dur_t = float(seg.get("durada") or 3)
             sortida, dur_t = render_titol(seg, fmt, cache, textos_peca(textos, desde, dur_t), registre)
@@ -471,8 +496,7 @@ def render(carpeta, registre=print):
         clau = _clau(VERSIO_RENDER, codif(fmt), seg, fmt, fos_in, fos_out, str(font), st.st_mtime, st.st_size, tl)
         sortida = cache / f"seg_{clau}.mp4"
         if not sortida.exists():
-            registre(f"Segment {i}/{len(dades['segments'])}: {seg['clip']} "
-                     f"{fmt_temps(inici)}–{fmt_temps(fi)}")
+            registre(f"Bloc {i} de {len(blocs)}: {seg['clip']}")
             vf = (f"setpts=PTS/{velocitat}," if velocitat != 1 else "") + \
                 _filtres_video(fmt, dur_final, fos_in, fos_out, filtres_textos(tl, fmt, cache, clau))
             entrades = ["-ss", f"{inici:.3f}", "-t", f"{durada:.3f}", "-i", str(font)]
@@ -494,7 +518,7 @@ def render(carpeta, registre=print):
                 entrades += ["-f", "lavfi", "-i", "anullsrc=r=48000:cl=stereo"]
                 mapa = ["-filter_complex", f"[0:v]{vf}[v]", "-map", "[v]", "-map", "1:a"]
             ffmpeg_video(entrades, [*mapa, "-t", f"{dur_final:.3f}", *codif(fmt), f"tmp_{sortida.name}"],
-                         cwd=cache)
+                         cwd=cache, avis=avisa)
             (cache / f"tmp_{sortida.name}").rename(sortida)
         detall = f"{fmt_temps(inici)}–{fmt_temps(fi)}" + (f" ×{velocitat:g}" if velocitat != 1 else "")
         peces.append((sortida, seg.get("nom") or seg["clip"], detall, sonda(sortida)[0], i - 1))
@@ -504,10 +528,13 @@ def render(carpeta, registre=print):
         raise RuntimeError("El guió no té cap segment.")
 
     # Concatenació
-    registre("Unint segments…")
+    progres(0.95)
+    registre("Unint els blocs…")
     (cache / "llista.txt").write_text("".join(f"file '{p[0].name}'\n" for p in peces))
     ffmpeg(["-f", "concat", "-safe", "0", "-i", "llista.txt", "-c", "copy", "unit.mp4"], cwd=cache)
     total = sonda(cache / "unit.mp4")[0]
+
+    progres(0.97)
 
     # Música
     vol_clips = float(dades.get("volum_clips", 1) if dades.get("volum_clips") is not None else 1)
@@ -609,6 +636,7 @@ class Estat:
         self.lock = threading.Lock()
         self.torn_fotogrames = threading.Semaphore(2)
         self.renderitzant = False
+        self.progres = 0.0
         self.error = None
         self.missatges = []
         self.pendent = False
@@ -639,6 +667,9 @@ class Estat:
         print(msg, flush=True)
         self.missatges = (self.missatges + [msg])[-30:]
 
+    def _avanca(self, p):
+        self.progres = p
+
     def demana_render(self):
         with self.lock:
             if self.renderitzant:
@@ -651,7 +682,8 @@ class Estat:
         while True:
             try:
                 self.error = None
-                render(self.carpeta, self.registre)
+                self.progres = 0.0
+                render(self.carpeta, self.registre, self._avanca)
             except Exception as e:  # noqa: BLE001
                 self.error = str(e)
                 self.registre("ERROR: " + str(e))
@@ -729,7 +761,7 @@ def fes_handler(estat):
                 final = estat.fitxer_exportat()
                 exportat = linia.exists() and final is not None
                 return self._json({
-                    "renderitzant": estat.renderitzant, "error": estat.error,
+                    "renderitzant": estat.renderitzant, "progres": round(estat.progres, 4), "error": estat.error,
                     "missatges": estat.missatges[-8:], "guio": str(guio),
                     "guio_mtime": guio.stat().st_mtime_ns,
                     "exportacio": ("cap" if not exportat else
