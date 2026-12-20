@@ -132,6 +132,12 @@
   .etiqueta-pista { color:var(--suau); font-size:11px; margin-top:6px; }
   .escala { display:flex; justify-content:space-between; color:var(--suau); font-size:11px; font-variant-numeric:tabular-nums; }
   .subs { display:flex; flex-direction:column; gap:8px; margin-top:6px; }
+  #textos { max-height:55vh; overflow-y:auto; }
+  .vistes { display:flex; margin-bottom:8px; }
+  .vistes button { font-size:12px; padding:3px 10px; color:var(--suau); }
+  .vistes button:first-child { border-radius:6px 0 0 6px; }
+  .vistes button:last-child { border-radius:0 6px 6px 0; margin-left:-1px; }
+  .vistes button.triat { background:#3d6fa8; border-color:#6cb4ff; color:#fff; }
   .sub-fila.triat { outline:1px solid #6cb4ff; }
   .sub-fila { display:grid; grid-template-columns:auto auto 1fr auto; gap:6px; align-items:start; background:var(--panell2); border-radius:6px; padding:8px; }
   .sub-fila .t { display:flex; flex-direction:column; gap:3px; }
@@ -199,6 +205,7 @@
 
     <div class="panell">
       <h2>Textos</h2>
+      <div class="vistes"><button id="tx-bloc" title="Només els textos del bloc on tens el capçal">Bloc actual</button><button id="tx-tots" title="Tots els textos del muntatge">Tots</button></div>
       <div class="subs" id="textos"></div>
       <div class="fila-camps"><button id="nou-text">+ Text al punt actual</button></div>
       <p class="pista">Els temps són del muntatge. «← ara» agafa el punt on tens el vídeo muntat. Si escurces clips d'abans, els textos no es mouen: revisa'ls.</p>
@@ -230,7 +237,7 @@ let filera = [];   // [{seg, inici, durada, etiqueta, detall, miniatura}] calcul
 
 // ------------------------------------------------------------ desar
 let temporitzador = null, pendent = false, mtimeConegut = null;
-function desa(ara = false) {
+function desa(ara = false, repinta = true) {
   clearTimeout(temporitzador);
   pendent = true;
   temporitzador = setTimeout(async () => {
@@ -241,7 +248,7 @@ function desa(ara = false) {
       else mtimeConegut = j.guio_mtime;
     } finally { pendent = false; }
   }, ara ? 0 : 400);
-  pintaLlista();
+  if (repinta) pintaLlista();
 }
 
 const durClip = nom => (clips.find(c => c.clip === nom) || {}).durada || 0;
@@ -374,6 +381,7 @@ function actualitza() {
     for (const e of files) e.classList.toggle("actiu", +e.dataset.k === actiu);
     if (R.playing) mostraFila(actiu);
   }
+  refrescaTextos();
 }
 
 // desplaça només la llista, i només si la fila no es veu
@@ -853,9 +861,34 @@ function pintaPista() {
   actualitza();
 }
 
-function pintaTextos() {
-  const c = $("textos"); c.innerHTML = "";
-  guio.textos.forEach((t, j) => {
+// El panell mostra els textos del bloc on hi ha el capçal, o tots.
+let veureTots = false, clauTextos = null;
+function textosBloc() {
+  const f = filera[itemA(R.t)];
+  return f ? guio.textos.filter(t => t.inici < f.inici + f.durada - 0.005 && t.fi > f.inici + 0.005) : [];
+}
+const clauDelsTextos = () => veureTots ? "tots" : `${itemA(R.t)}|${textosBloc().map(t => guio.textos.indexOf(t))}`;
+function refrescaTextos() {
+  if (!guio || clauDelsTextos() === clauTextos) return;
+  if (R.playing && $("textos").contains(document.activeElement)) return;  // no interrompis qui escriu
+  pintaPanellTextos();
+}
+$("tx-bloc").onclick = () => { veureTots = false; pintaPanellTextos(); };
+$("tx-tots").onclick = () => {
+  veureTots = true; pintaPanellTextos();
+  const k = guio.textos.indexOf(textosBloc()[0]), c = $("textos");
+  if (k >= 0) c.scrollTop = c.children[k].offsetTop - c.children[0].offsetTop;
+};
+
+function pintaTextos() { pintaPanellTextos(); pintaPista(); }
+
+function pintaPanellTextos() {
+  clauTextos = clauDelsTextos();
+  const c = $("textos"), delBloc = textosBloc(), visibles = veureTots ? guio.textos : delBloc;
+  $("tx-bloc").textContent = `Bloc actual (${delBloc.length})`; $("tx-tots").textContent = `Tots (${guio.textos.length})`;
+  $("tx-bloc").classList.toggle("triat", !veureTots); $("tx-tots").classList.toggle("triat", veureTots);
+  c.innerHTML = visibles.length ? "" : `<p class="pista" style="margin:0">${veureTots ? "Encara no hi ha cap text." : "Aquest bloc no té cap text."}</p>`;
+  visibles.forEach(t => {
     const d = document.createElement("div"); d.className = "sub-fila" + (t === textTriat ? " triat" : "");
     d.innerHTML = `
       <div class="t"><input type="number" step="0.1" min="0" value="${r2(t.inici)}" data-c="inici" title="Inici (s)"><button data-ara="inici">← ara</button></div>
@@ -869,24 +902,29 @@ function pintaTextos() {
     const posa = (camp, v) => {
       v = r2(Math.max(0, v));
       if (camp === "inici" ? v >= t.fi : v <= t.inici) { pintaTextos(); return; }
-      t[camp] = v; ordenaTextos(); desa(); pintaTextos();
+      t[camp] = v; ordenaTextos(); desa();
+      if (!veureTots && !textosBloc().includes(t)) cerca(t.inici);  // ha canviat de bloc: segueix-lo
+      pintaTextos();
     };
     d.querySelectorAll("input").forEach(inp => inp.onchange = () => posa(inp.dataset.c, +inp.value));
     d.querySelectorAll("[data-ara]").forEach(b => b.onclick = () => posa(b.dataset.ara, ara()));
-    ta.onfocus = () => { if (textTriat !== t) { textTriat = t; pintaPista(); document.querySelectorAll("#textos .sub-fila").forEach((e, k) => e.classList.toggle("triat", k === j)); } };
-    ta.onchange = () => { t.text = ta.value; desa(); pintaPista(); };
+    ta.onfocus = () => { if (textTriat !== t) { textTriat = t; pintaPista(); document.querySelectorAll("#textos .sub-fila").forEach(e => e.classList.toggle("triat", e === d)); } };
+    ta.oninput = () => {
+      t.text = ta.value; desa(false, false);
+      const b = $("pista-textos").children[guio.textos.indexOf(t)]; if (b) b.textContent = t.text || "…";
+      actualitza(); pintaEscena();
+    };
     d.querySelector("[data-veure]").onclick = () => { cerca(t.inici); reprodueix(); R.atura = t.fi; };
-    d.querySelector("[data-treu]").onclick = () => { guio.textos.splice(j, 1); if (textTriat === t) textTriat = null; desa(); pintaTextos(); };
+    d.querySelector("[data-treu]").onclick = () => { guio.textos.splice(guio.textos.indexOf(t), 1); if (textTriat === t) textTriat = null; desa(); pintaTextos(); };
     c.appendChild(d);
   });
-  pintaPista();
 }
 
 $("nou-text").onclick = () => {
   const a = ara(), t = { inici: a, fi: r2(Math.min(a + 3, Math.max(a + 0.5, totalMuntatge()))), text: "" };
   guio.textos.push(t); ordenaTextos(); textTriat = t;
   pintaTextos();
-  $("textos").querySelectorAll("textarea")[guio.textos.indexOf(t)].focus();
+  $("textos").querySelector(".sub-fila.triat textarea")?.focus();
 };
 
 // ------------------------------------------------------------ afegir clip, música, títol

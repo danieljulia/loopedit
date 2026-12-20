@@ -86,7 +86,7 @@ S'obre a http://127.0.0.1:8777 (es pot canviar amb `--port`; si el port està oc
 - **A la dreta**:
   - **Projecte**: el nom (que és el del fitxer exportat), el format i el fos entre clips
   - **Bloc**: en triar un clip, hi surt el clip original sencer amb una barra de tall (arrossega les nanses grogues per escurçar-lo per l'inici o pel final, o usa «Inici aquí» i «Fi aquí»), la velocitat i el volum. En triar un títol, el text, el subtítol i la durada. Tots dos tenen ↑ ↓, Duplica i Esborra (que no esborra cap fitxer).
-  - **Textos**: atura la previsualització on vulguis, prem «+ Text al punt actual» (3 s) i escriu. Tria la posició i ajusta l'inici i el final amb els números o amb «← ara». ▶ en mostra el tros.
+  - **Textos**: atura la previsualització on vulguis, prem «+ Text al punt actual» (3 s) i escriu. Tria la posició i ajusta l'inici i el final amb els números o amb «← ara». ▶ en mostra el tros. El panell només mostra els textos del bloc on tens el capçal; amb «Tots» es veuen tots els del muntatge.
   - **Música**: tria una cançó de la carpeta i prem «+ Afegeix al punt actual». En clicar un tros de música a la pista, en pots ajustar els números (on comença, des de quin segon de la cançó, la durada, el volum i el fos), escoltar-lo o treure'l. També hi ha el volum del so dels clips.
 
 Teclat: `espai` reprodueix o pausa, `←` `→` salten 1 s, `,` `.` salten un fotograma.
