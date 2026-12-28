@@ -73,7 +73,7 @@ Tot el que genera va a `CARPETA/muntatge/`:
 
 S'obre a http://127.0.0.1:8777 (es pot canviar amb `--port`; si el port està ocupat, prova el següent). Tot el que s'hi canvia es desa al guió.
 
-**La previsualització és en directe**: el navegador reprodueix els blocs amb els talls, els títols, els fosos, els textos i la música tal com quedaran, sense esperar cap render. La primera vegada que s'obre una carpeta, el visor prepara en segon pla una còpia lleugera de cada clip (H.264, 960 px) perquè la reproducció i els salts siguin fluids; mentrestant ho indica a dalt i fa servir els originals.
+**La previsualització és en directe**: el navegador reprodueix els blocs amb els talls, els títols, els fosos, els textos i la música tal com quedaran, sense esperar cap render. Els fosos a negre només es veuen mentre es reprodueix. La primera vegada que s'obre una carpeta, el visor prepara en segon pla una còpia lleugera de cada clip (H.264, 960 px) perquè la reproducció i els salts siguin fluids; mentrestant ho indica a dalt i fa servir els originals.
 
 **L'MP4 només es genera amb «Exporta MP4»** (o `muntatge.py render`). Mentre es crea, una barra a dalt mostra el percentatge fet. A dalt es veu si l'MP4 exportat està al dia o si hi ha canvis posteriors, i «Obre l'MP4» l'obre en una pestanya nova. Si s'edita el `muntatge.json` a mà mentre el visor és obert, el visor el torna a carregar sol.
 

@@ -66,8 +66,10 @@
   }
   h2 { font-size:12px; text-transform:uppercase; letter-spacing:.06em; color:var(--suau); font-weight:600; margin:0 0 10px; }
   .panell { background:var(--panell); border:1px solid var(--vora); border-radius:8px; padding:14px; margin-bottom:16px; }
-  .reproductor { background:#000; border-radius:8px; overflow:hidden; aspect-ratio:16/9; display:flex; align-items:center; justify-content:center; }
-  video { width:100%; height:100%; display:block; background:#000; }
+  .reproductor { position:relative; background:#000; border-radius:8px; overflow:hidden; aspect-ratio:16/9; display:flex; align-items:center; justify-content:center; }
+  /* sense fons propi: girat, Chrome el pintaria per sobre de la imatge */
+  video { width:100%; height:100%; display:block; background:transparent; }
+  #e-video:not([controls])::-webkit-media-controls { display:none !important; }
   .buit { color:var(--suau); }
   .escena { position:relative; background:#000; border-radius:8px; overflow:hidden; cursor:pointer; --u:0.5; }
   .escena video { position:absolute; inset:0; width:100%; height:100%; object-fit:contain; opacity:0; background:transparent; }
@@ -501,6 +503,7 @@ function pausa() {
   R.playing = false; R.atura = null;
   vids().forEach(v => v.pause()); [...$("audios").children].forEach(a => a.pause());
   $("play").textContent = "▶"; $("gran-play").style.display = "";
+  if (filera.length) pintaEscena();
 }
 const commuta = () => R.playing ? pausa() : reprodueix();
 $("play").onclick = commuta;
@@ -527,15 +530,15 @@ function bucle(ts) {
 }
 requestAnimationFrame(bucle);
 
-// Gira el vídeo dins l'escena. A 90° i 270° la caixa canvia amplada per alçada abans de girar,
+// Gira el vídeo dins la seva caixa. A 90° i 270° la caixa canvia amplada per alçada abans de girar,
 // així la imatge s'encaixa sencera, igual que a l'exportació.
 function posaGir(v, gir) {
-  const e = $("escena"), W = e.clientWidth, H = e.clientHeight, clau = gir ? `${gir}|${W}|${H}` : "";
+  const e = v.parentElement, W = e.clientWidth, H = e.clientHeight, clau = gir ? `${gir}|${W}|${H}` : "";
   if ((v.dataset.gir || "") === clau) return;
   v.dataset.gir = clau;
   const girat = gir % 180 !== 0;
-  Object.assign(v.style, !gir ? { inset: "", left: "", top: "", width: "", height: "", transform: "" } : {
-    inset: "auto", left: "50%", top: "50%", width: `${girat ? H : W}px`, height: `${girat ? W : H}px`,
+  Object.assign(v.style, !gir ? { position: "", inset: "", left: "", top: "", width: "", height: "", transform: "" } : {
+    position: "absolute", inset: "auto", left: "50%", top: "50%", width: `${girat ? H : W}px`, height: `${girat ? W : H}px`,
     transform: `translate(-50%, -50%) rotate(${gir}deg)` });
 }
 
@@ -572,7 +575,8 @@ function pintaEscena() {
   if (f.fosIn > 0) a = Math.min(a, local / f.fosIn);
   if (f.fosOut > 0) a = Math.min(a, (f.durada - local) / f.fosOut);
   a = lim(a);
-  $("esc-negre").style.opacity = 1 - a;
+  // en pausa no hi ha fos: si no, l'inici de cada bloc (on va el capçal en triar-lo) seria tot negre
+  $("esc-negre").style.opacity = R.playing ? 1 - a : 0;
   const esSeg = esClip(f);
   vids().forEach((v, i) => { v.style.opacity = esSeg && i === R.act ? 1 : 0; });
   if (esSeg) {
@@ -735,6 +739,7 @@ new ResizeObserver(() => pintaEscena()).observe($("escena"));
 
 // ------------------------------------------------------------ editor de segment
 let font = null;  // vídeo del clip original
+const midaEditor = new ResizeObserver(() => { if (font) posaGir(font, +guio.segments[triat]?.gir || 0); });
 function tria(i) {
   triat = i;
   document.querySelectorAll("tr.fila, #linia .bloc").forEach(e => e.classList.toggle("triat", filera[+e.dataset.k].seg === i));
@@ -830,6 +835,8 @@ function pintaEditor() {
     const g = ((+s.gir || 0) + d + 360) % 360;
     if (g) s.gir = g; else delete s.gir;
     $("e-gir-v").textContent = `${g}°`;
+    // el vídeo del tall també gira; els controls del navegador girarien amb ell, i es treuen
+    posaGir(font, g); font.controls = !g;
     if (!d) return;
     desa();
     // mostra'l a la previsualització, si el capçal és en un altre bloc
@@ -837,6 +844,8 @@ function pintaEditor() {
     if (f && filera[R.cur] !== f) cerca(f.inici + Math.min(0.5, f.durada / 2));
   };
   gira(0);
+  font.onclick = () => { if (!font.controls) font.paused ? font.play() : font.pause(); };
+  midaEditor.disconnect(); midaEditor.observe(font.parentElement);
   $("e-gir-e").onclick = () => gira(-90);
   $("e-gir-d").onclick = () => gira(90);
   $("e-vel").onchange = e => { const v = +e.target.value; if (v === 1) delete s.velocitat; else s.velocitat = v; desa(); };
