@@ -30,6 +30,17 @@ EINA = Path(__file__).resolve().parent
 EXTENSIONS = {".mp4", ".mov", ".m4v", ".mkv", ".avi", ".webm", ".mts", ".mpg", ".mpeg"}
 EXT_AUDIO = {".mp3", ".m4a", ".aac", ".wav", ".aif", ".aiff", ".flac", ".ogg", ".opus"}
 FONT = "/System/Library/Fonts/Helvetica.ttc"
+
+
+def _lletra(ruta):
+    return ruta if Path(ruta).exists() else FONT
+
+
+# ffmpeg només pot fer servir la primera lletra de cada .ttc: Avenir Next Bold i Avenir Book.
+# Si es canvien, cal canviar també el CSS del visor (.t1, .t2 i .centre) i VERSIO_TITOL.
+FONT_TITOL = _lletra("/System/Library/Fonts/Avenir Next.ttc")
+FONT_SUBTITOL = _lletra("/System/Library/Fonts/Avenir.ttc")
+VERSIO_TITOL = "3"
 VERSIO_RENDER = "2"  # canvia-ho per invalidar la memòria cau
 
 
@@ -225,6 +236,7 @@ def desa_guio(carpeta, dades):
             raise ValueError(f"Segment {i}: no trobo el clip {seg['clip']}")
         if float(seg.get("fi") or 1e9) <= float(seg.get("inici") or 0):
             raise ValueError(f"Segment {i}: l'inici ha de ser abans del final.")
+        filtre_gir(seg.get("gir"))
     guio = dir_projecte(carpeta) / "muntatge.json"
     tmp = guio.with_suffix(".tmp")
     tmp.write_text(json.dumps(dades, ensure_ascii=False, indent=2) + "\n")
@@ -300,10 +312,43 @@ def mida_text_centre(fmt):
     return max(28, fmt["alcada"] // 9)
 
 
+def amplada_text(text):
+    """Amplada aproximada en Avenir Next Bold, en múltiples de la mida de lletra."""
+    return sum(0.92 if c in "mwMW" else 0.31 if c in " iljtfrI.,:;·'’!|()-" else 0.72 if c.isupper() else 0.59
+               for c in text)
+
+
+def parteix(text, maxim):
+    """Parteix el text en línies equilibrades de com a molt «maxim» múltiples de la mida de lletra.
+    El visor fa el mateix càlcul (parteix, a visor.html): si es canvia, cal canviar-lo als dos llocs."""
+    def talla(para, m):
+        linies, actual = [], ""
+        for paraula in para.split():
+            prova = f"{actual} {paraula}".strip()
+            if actual and amplada_text(prova) > m:
+                linies.append(actual)
+                prova = paraula
+            actual = prova
+        return [*linies, actual]
+
+    res = []
+    for para in text.strip().splitlines():
+        linies, m = talla(para, maxim), maxim
+        # estreny mentre no calguin més línies: així no queda una paraula sola al final
+        while len(linies) > 1 and m > 1:
+            m -= 0.5
+            prova = talla(para, m)
+            if len(prova) > len(linies) or max(map(amplada_text, prova)) > maxim:
+                break
+            linies = prova
+        res += linies
+    return res
+
+
 def linies_text(text, fmt, posicio="baix"):
     """Parteix el text en línies que càpiguen a l'amplada disponible."""
     if posicio == "centre":
-        max_car = max(8, int(fmt["amplada"] * 0.84 / (mida_text_centre(fmt) * 0.52)))
+        return parteix(text, fmt["amplada"] * 0.84 / mida_text_centre(fmt))
     else:
         max_car = max(10, int(fmt["amplada"] * 0.62 / (mida_text(fmt) * 0.52)))
     linies = []
@@ -348,7 +393,7 @@ def filtres_textos(textos_locals, fmt, cache, clau):
             alt = int(fs * 1.25)
             estil = (f":fontsize={fs}:shadowcolor=black@0.7:shadowx={max(2, fs // 30)}:shadowy={max(2, fs // 30)}"
                      f":x=(w-text_w)/2")
-            ys = [f"(h-{len(linies) * alt})/2+{k * alt}" for k in range(len(linies))]
+            ys = [f"{(H - len(linies) * alt) // 2 + k * alt + int(fs * 0.94)}-ascent" for k in range(len(linies))]
         else:
             fs = mida_text(fmt)
             alt = int(fs * 1.5)
@@ -357,9 +402,18 @@ def filtres_textos(textos_locals, fmt, cache, clau):
         for k, (linia, y) in enumerate(zip(linies, ys)):
             nom_f = f"text{n}-{k}_{clau}.txt"
             (cache / nom_f).write_text(linia)
-            res.append(f"drawtext=fontfile={FONT}:textfile={nom_f}:fontcolor=white{estil}"
+            lletra = FONT_TITOL if posicio == "centre" else FONT
+            res.append(f"drawtext=fontfile={lletra}:textfile={nom_f}:fontcolor=white{estil}"
                        f":y={y}:enable='between(t,{a:.3f},{b:.3f})':alpha='{alpha}'")
     return res
+
+
+def filtre_gir(graus):
+    """Filtre per girar la imatge en passos de 90° en el sentit del rellotge."""
+    graus = int(graus or 0) % 360
+    if graus % 90:
+        raise ValueError("El gir ha de ser 0, 90, 180 o 270.")
+    return {0: "", 90: "transpose=clock,", 180: "hflip,vflip,", 270: "transpose=cclock,"}[graus]
 
 
 def _filtres_video(fmt, durada, fos_in, fos_out, extres=()):
@@ -402,29 +456,28 @@ def render_titol(seg, fmt, cache, tl, registre):
     titol = (seg.get("titol") or "").strip()
     sub = (seg.get("subtitol") or "").strip()
     durada = float(seg.get("durada") or 3)
-    clau = _clau(VERSIO_RENDER, codif(fmt), "titol", titol, sub, fmt, durada, tl)
+    clau = _clau(VERSIO_RENDER, codif(fmt), "titol", VERSIO_TITOL, titol, sub, fmt, durada, tl)
     sortida = cache / f"titol_{clau}.mp4"
     if sortida.exists():
         return sortida, durada
     registre(f"Títol «{titol[:40]}»…")
-    fs1, fs2 = H // 12, H // 28
-    alt1, alt2 = int(fs1 * 1.2), int(fs2 * 1.35)
-    amp1 = max(8, int(W * 0.84 / (fs1 * 0.52)))
-    amp2 = max(10, int(W * 0.84 / (fs2 * 0.52)))
-    l1 = [l for p in titol.splitlines() for l in (textwrap.wrap(p, amp1) or [""])] if titol else []
-    l2 = [l for p in sub.splitlines() for l in (textwrap.wrap(p, amp2) or [""])] if sub else []
+    fs1, fs2 = H // 11, H // 26
+    alt1, alt2 = int(fs1 * 1.15), int(fs2 * 1.35)
+    l1 = parteix(titol, W * 0.84 / fs1)
+    l2 = parteix(sub, W * 0.84 / fs2)
     alt_total = len(l1) * alt1 + (int(fs2 * 0.8) + len(l2) * alt2 if l2 else 0)
     y = (H - alt_total) // 2
     dt = []
     for k, linia in enumerate(l1):
         (cache / f"t1-{k}_{clau}.txt").write_text(linia)
-        dt.append(f"drawtext=fontfile={FONT}:textfile=t1-{k}_{clau}.txt:fontcolor=white"
-                  f":fontsize={fs1}:x=(w-text_w)/2:y={y + k * alt1}")
+        dt.append(f"drawtext=fontfile={FONT_TITOL}:textfile=t1-{k}_{clau}.txt:fontcolor=white"
+                  f":fontsize={fs1}:x=(w-text_w)/2:y={y + k * alt1 + int(fs1 * 0.89)}-ascent")
+    # «-ascent» alinea per la línia de base: si no, les majúscules accentuades mouen la línia
     y += len(l1) * alt1 + int(fs2 * 0.8)
     for k, linia in enumerate(l2):
         (cache / f"t2-{k}_{clau}.txt").write_text(linia)
-        dt.append(f"drawtext=fontfile={FONT}:textfile=t2-{k}_{clau}.txt:fontcolor=0xbbbbbb"
-                  f":fontsize={fs2}:x=(w-text_w)/2:y={y + k * alt2}")
+        dt.append(f"drawtext=fontfile={FONT_SUBTITOL}:textfile=t2-{k}_{clau}.txt:fontcolor=0xbbbbbb"
+                  f":fontsize={fs2}:x=(w-text_w)/2:y={y + k * alt2 + int(fs2 * 0.99)}-ascent")
     fos = min(0.6, durada / 4)
     vf = ",".join(dt + filtres_textos(tl, fmt, cache, clau) + [
         f"fade=t=in:st=0:d={fos}", f"fade=t=out:st={durada - fos:.3f}:d={fos}", "format=yuv420p"])
@@ -493,11 +546,13 @@ def render(carpeta, registre=print, progres=lambda p: None):
         st = font.stat()
         dur_final = durada / velocitat
         tl = textos_peca(textos, desde, dur_final)
-        clau = _clau(VERSIO_RENDER, codif(fmt), seg, fmt, fos_in, fos_out, str(font), st.st_mtime, st.st_size, tl)
+        clau = _clau(VERSIO_RENDER, codif(fmt), seg, fmt, fos_in, fos_out, str(font), st.st_mtime, st.st_size, tl,
+                     *([VERSIO_TITOL] if any(x[3] == "centre" for x in tl) else []))
         sortida = cache / f"seg_{clau}.mp4"
         if not sortida.exists():
             registre(f"Bloc {i} de {len(blocs)}: {seg['clip']}")
             vf = (f"setpts=PTS/{velocitat}," if velocitat != 1 else "") + \
+                filtre_gir(seg.get("gir")) + \
                 _filtres_video(fmt, dur_final, fos_in, fos_out, filtres_textos(tl, fmt, cache, clau))
             entrades = ["-ss", f"{inici:.3f}", "-t", f"{durada:.3f}", "-i", str(font)]
             if te_audio and volum > 0:
@@ -797,12 +852,16 @@ def fes_handler(estat):
             if cami == "/api/fotograma":
                 q = parse_qs(self.path.partition("?")[2])
                 nom, t = q.get("clip", [""])[0], float(q.get("t", ["0"])[0])
+                try:
+                    gir = filtre_gir(q.get("gir", ["0"])[0])
+                except ValueError:
+                    return self.send_error(HTTPStatus.BAD_REQUEST)
                 ruta = (estat.carpeta / nom).resolve()
                 if ruta.parent != estat.carpeta or not ruta.is_file():
                     return self.send_error(HTTPStatus.NOT_FOUND)
                 st = ruta.stat()
                 # la clau és la de l'original: no s'ha de refer quan acaba la còpia lleugera
-                h = hashlib.sha1(f"{ruta}|{st.st_mtime}|{t:.2f}".encode()).hexdigest()[:12]
+                h = hashlib.sha1(f"{ruta}|{st.st_mtime}|{t:.2f}{gir}".encode()).hexdigest()[:12]
                 mini = estat.proj / "miniatures" / f"fot-{h}.jpg"
                 with estat.torn_fotogrames:  # poques alhora: el navegador les demana totes de cop
                     if not mini.exists():
@@ -811,7 +870,7 @@ def fes_handler(estat):
                         tmp = mini.with_name(f"tmp-{threading.get_ident()}-{mini.name}")
                         try:
                             ffmpeg(["-ss", f"{t:.3f}", "-i", str(proxy if proxy.exists() else ruta),
-                                    "-frames:v", "1", "-vf", "scale=320:-2", str(tmp)], cwd=estat.proj)
+                                    "-frames:v", "1", "-vf", gir + "scale=320:-2", str(tmp)], cwd=estat.proj)
                             tmp.replace(mini)
                         except (RuntimeError, OSError):
                             return self.send_error(HTTPStatus.INTERNAL_SERVER_ERROR)

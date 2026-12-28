@@ -13,6 +13,7 @@
   #nom-cap:hover { color:var(--accent); }
   .bloc.cartell span { left:0; right:0; top:0; bottom:0; display:flex; align-items:center; justify-content:center; text-align:center; padding:0 4px; white-space:normal; font-size:10px; }
   .bloc.cartell::after { display:none; }
+  td .mini-titol, .bloc.cartell span { font-family:"Avenir Next", Helvetica, sans-serif; font-weight:700; }
   td .mini-titol { width:64px; height:36px; border-radius:3px; background:#000; color:#ddd; font-size:8px; display:flex; align-items:center; justify-content:center; text-align:center; overflow:hidden; line-height:1.1; padding:2px; }
   .afegir { display:flex; flex-wrap:wrap; gap:8px; margin-top:12px; }
   #p-nom { font-weight:600; }
@@ -72,13 +73,13 @@
   .escena video { position:absolute; inset:0; width:100%; height:100%; object-fit:contain; opacity:0; background:transparent; }
   .escena .negre { position:absolute; inset:0; background:#000; opacity:0; pointer-events:none; }
   .escena .cartell { position:absolute; inset:0; display:none; flex-direction:column; align-items:center; justify-content:center; text-align:center; color:#fff; pointer-events:none; }
-  .escena .cartell .t1 { font-weight:400; line-height:1.2; padding:0 8%; white-space:pre-wrap; }
-  .escena .cartell .t2 { color:#bbb; margin-top:.8em; line-height:1.35; padding:0 8%; white-space:pre-wrap; }
+  .escena .cartell .t1 { font-family:"Avenir Next", Helvetica, sans-serif; font-weight:700; line-height:1.15; white-space:pre; }
+  .escena .cartell .t2 { font-family:"Avenir Book", Avenir, Helvetica, sans-serif; color:#bbb; margin-top:.8em; line-height:1.35; white-space:pre; }
   .escena .textos { position:absolute; display:flex; flex-direction:column; align-items:flex-start; gap:.4em; pointer-events:none; max-width:66%; }
   .escena .textos div { line-height:1.5; white-space:pre-wrap; }
   .escena .textos span { background:rgba(0,0,0,.55); color:#fff; padding:.08em .33em; box-decoration-break:clone; -webkit-box-decoration-break:clone; }
   .escena .centre { position:absolute; inset:0; display:flex; flex-direction:column; align-items:center; justify-content:center; pointer-events:none; }
-  .escena .centre div { color:#fff; text-align:center; max-width:84%; line-height:1.25; white-space:pre-wrap; text-shadow:0.03em 0.03em 0 rgba(0,0,0,.7); }
+  .escena .centre div { font-family:"Avenir Next", Helvetica, sans-serif; font-weight:700; color:#fff; text-align:center; line-height:1.25; white-space:pre; text-shadow:0.03em 0.03em 0 rgba(0,0,0,.7); }
   .escena .gran-play { position:absolute; right:12px; top:10px; font-size:22px; color:rgba(255,255,255,.75); pointer-events:none; text-shadow:0 1px 6px #000; }
   .temps button { padding:3px 12px; }
   #obre-mp4 { color:var(--accent); font-size:13px; display:none; }
@@ -281,13 +282,13 @@ function calculaFilera() {
       t += d;
       return;
     }
-    const ini = +s.inici || 0, fi = segFi(s), v = +s.velocitat || 1;
+    const ini = +s.inici || 0, fi = segFi(s), v = +s.velocitat || 1, gir = +s.gir || 0;
     const d = Math.max(0, (fi - ini) / v);
     filera.push({ seg: i, tipus: "clip", inici: t, durada: d, etiqueta: s.nom || s.clip,
-      clip: s.clip, ini, fi, vel: v, vol: s.volum ?? 1,
+      clip: s.clip, ini, fi, vel: v, gir, vol: s.volum ?? 1,
       fosIn: s.fos_entrada ?? fosDef, fosOut: s.fos_sortida ?? fosDef,
-      detall: `${fmt(ini)}–${fmt(fi)}${v !== 1 ? " ×" + v : ""}`,
-      miniatura: `/api/fotograma?clip=${encodeURIComponent(s.clip)}&t=${r2(Math.min(ini + 0.5, fi))}` });
+      detall: `${fmt(ini)}–${fmt(fi)}${v !== 1 ? " ×" + v : ""}${gir ? ` ↻${gir}°` : ""}`,
+      miniatura: `/api/fotograma?clip=${encodeURIComponent(s.clip)}&t=${r2(Math.min(ini + 0.5, fi))}${gir ? `&gir=${gir}` : ""}` });
     t += d;
   });
   return t;
@@ -526,6 +527,43 @@ function bucle(ts) {
 }
 requestAnimationFrame(bucle);
 
+// Gira el vídeo dins l'escena. A 90° i 270° la caixa canvia amplada per alçada abans de girar,
+// així la imatge s'encaixa sencera, igual que a l'exportació.
+function posaGir(v, gir) {
+  const e = $("escena"), W = e.clientWidth, H = e.clientHeight, clau = gir ? `${gir}|${W}|${H}` : "";
+  if ((v.dataset.gir || "") === clau) return;
+  v.dataset.gir = clau;
+  const girat = gir % 180 !== 0;
+  Object.assign(v.style, !gir ? { inset: "", left: "", top: "", width: "", height: "", transform: "" } : {
+    inset: "auto", left: "50%", top: "50%", width: `${girat ? H : W}px`, height: `${girat ? W : H}px`,
+    transform: `translate(-50%, -50%) rotate(${gir}deg)` });
+}
+
+// El mateix tall de línies que l'exportació (amplada_text i parteix, a muntatge.py)
+const ampladaText = t => [...t].reduce((a, c) => a + ("mwMW".includes(c) ? 0.92 : " iljtfrI.,:;·'’!|()-".includes(c) ? 0.31
+  : c !== c.toLowerCase() ? 0.72 : 0.59), 0);
+function parteix(text, maxim) {
+  const talla = (para, m) => {
+    const linies = []; let actual = "";
+    for (const w of para.split(/\s+/).filter(Boolean)) {
+      let prova = `${actual} ${w}`.trim();
+      if (actual && ampladaText(prova) > m) { linies.push(actual); prova = w; }
+      actual = prova;
+    }
+    return [...linies, actual];
+  };
+  return (text || "").trim().split("\n").flatMap(para => {
+    let linies = talla(para, maxim), m = maxim;
+    while (linies.length > 1 && m > 1) {
+      m -= 0.5;
+      const prova = talla(para, m);
+      if (prova.length > linies.length || Math.max(...prova.map(ampladaText)) > maxim) break;
+      linies = prova;
+    }
+    return linies;
+  }).join("\n");
+}
+
 function pintaEscena() {
   const F = FMT(), u = $("escena").clientHeight / F.alcada;
   const f = filera[R.cur]; if (!f) return;
@@ -539,14 +577,16 @@ function pintaEscena() {
   vids().forEach((v, i) => { v.style.opacity = esSeg && i === R.act ? 1 : 0; });
   if (esSeg) {
     const el = vids()[R.act];
+    posaGir(el, f.gir);
     el.volume = lim(f.vol * (guio.volum_clips ?? 1) * a);
   }
   // cartell
   const c = $("esc-cartell");
   c.style.display = esSeg ? "none" : "flex";
   if (!esSeg) {
-    $("esc-t1").textContent = f.titol; $("esc-t1").style.fontSize = `${F.alcada / 12 * u}px`;
-    $("esc-t2").textContent = f.subtitol; $("esc-t2").style.fontSize = `${F.alcada / 28 * u}px`;
+    const m1 = Math.floor(F.alcada / 11), m2 = Math.floor(F.alcada / 26);
+    $("esc-t1").textContent = parteix(f.titol, F.amplada * 0.84 / m1); $("esc-t1").style.fontSize = `${m1 * u}px`;
+    $("esc-t2").textContent = parteix(f.subtitol, F.amplada * 0.84 / m2); $("esc-t2").style.fontSize = `${m2 * u}px`;
     $("esc-t2").style.display = f.subtitol.trim() ? "" : "none";
   }
   // textos a baix a l'esquerra
@@ -562,7 +602,7 @@ function pintaEscena() {
   pinta(tx, tots.filter(x => x.posicio !== "centre"), x => `<div><span>${esc(x.text.trim())}</span></div>`);
   const ce = $("esc-centre");
   ce.style.fontSize = `${Math.max(28, Math.floor(F.alcada / 9)) * u}px`;
-  pinta(ce, tots.filter(x => x.posicio === "centre"), x => `<div>${esc(x.text.trim())}</div>`);
+  pinta(ce, tots.filter(x => x.posicio === "centre"), x => `<div>${esc(parteix(x.text, F.amplada * 0.84 / Math.max(28, Math.floor(F.alcada / 9))))}</div>`);
 }
 
 const durAudio = nom => (audios.find(a => a.nom === nom) || {}).durada || 0;
@@ -729,6 +769,7 @@ function pintaEditor() {
       <label>Inici <input type="number" id="e-ini" min="0" step="0.1"></label>
       <label>Fi <input type="number" id="e-fi" min="0" step="0.1"></label>
       <label>Velocitat <select id="e-vel">${[0.25, 0.5, 0.75, 1, 1.5, 2, 4].map(v => `<option value="${v}">×${v}</option>`).join("")}</select></label>
+      <label>Gir <button id="e-gir-e" title="Gira 90° a l'esquerra">↺</button><span class="valor" id="e-gir-v" style="text-align:center"></span><button id="e-gir-d" title="Gira 90° a la dreta">↻</button></label>
     </div>
     <div class="fila-camps">
       <label>So <input type="range" id="e-vol" min="0" max="1.5" step="0.05"><span class="valor" id="e-vol-v"></span></label>
@@ -785,6 +826,19 @@ function pintaEditor() {
   $("e-ini").onchange = e => { if (!posaTall(+e.target.value, segFi(s))) posaRetall(); };
   $("e-fi").onchange = e => { if (!posaTall(+s.inici || 0, +e.target.value)) posaRetall(); };
   $("e-play").onclick = () => { font.currentTime = +s.inici || 0; font.dataset.atura = segFi(s); font.play(); };
+  const gira = d => {
+    const g = ((+s.gir || 0) + d + 360) % 360;
+    if (g) s.gir = g; else delete s.gir;
+    $("e-gir-v").textContent = `${g}°`;
+    if (!d) return;
+    desa();
+    // mostra'l a la previsualització, si el capçal és en un altre bloc
+    const f = filera.find(x => x.seg === triat);
+    if (f && filera[R.cur] !== f) cerca(f.inici + Math.min(0.5, f.durada / 2));
+  };
+  gira(0);
+  $("e-gir-e").onclick = () => gira(-90);
+  $("e-gir-d").onclick = () => gira(90);
   $("e-vel").onchange = e => { const v = +e.target.value; if (v === 1) delete s.velocitat; else s.velocitat = v; desa(); };
   $("e-vol").oninput = e => { $("e-vol-v").textContent = (+e.target.value).toFixed(2); };
   $("e-vol").onchange = e => { const v = +e.target.value; if (v === 1) delete s.volum; else s.volum = v; desa(); };

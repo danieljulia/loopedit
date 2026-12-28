@@ -67,7 +67,7 @@ Tot el que genera va a `CARPETA/muntatge/`:
 - **textos**: textos sobreposats, amb `posicio` `"baix"` (per defecte: a baix a l'esquerra, amb fons) o `"centre"` (gran i centrat al mig, amb ombra), i `inici` i `fi` en segons **del muntatge**. Poden travessar diversos blocs, fan un fos curt d'entrada i de sortida, i les línies llargues es parteixen soles. Si després escurces un clip d'abans, el text no es mou: cal revisar-lo.
 - **segments**: els blocs, en ordre. N'hi ha de dos tipus:
   - **títol** (`"tipus": "titol"`): fons negre amb `titol` (pot tenir diverses línies) i `subtitol` opcional, centrats, durant `durada` segons
-  - **clip**: `clip` és el fitxer dins la carpeta (un mateix clip pot sortir diverses vegades), `inici` i `fi` són el tall en segons dins el clip, `velocitat` (2 = el doble de ràpid, 0.5 = càmera lenta), `volum` (0 = sense so) i `nom` és l'etiqueta al visor
+  - **clip**: `clip` és el fitxer dins la carpeta (un mateix clip pot sortir diverses vegades), `inici` i `fi` són el tall en segons dins el clip, `velocitat` (2 = el doble de ràpid, 0.5 = càmera lenta), `gir` (90, 180 o 270 graus en el sentit del rellotge), `volum` (0 = sense so) i `nom` és l'etiqueta al visor
 
 ## Visor-editor
 
@@ -85,7 +85,7 @@ S'obre a http://127.0.0.1:8777 (es pot canviar amb `--port`; si el port està oc
   - la llista de blocs, que es reordena arrossegant les files per la nansa ⋮⋮. A sota, «+ Afegeix clip» i «+ Afegeix títol» (s'afegeixen després del bloc seleccionat)
 - **A la dreta**:
   - **Projecte**: el nom (que és el del fitxer exportat), el format i el fos entre clips
-  - **Bloc**: en triar un clip, hi surt el clip original sencer amb una barra de tall (arrossega les nanses grogues per escurçar-lo per l'inici o pel final, o usa «Inici aquí» i «Fi aquí»), la velocitat i el volum. En triar un títol, el text, el subtítol i la durada. Tots dos tenen ↑ ↓, Duplica i Esborra (que no esborra cap fitxer).
+  - **Bloc**: en triar un clip, hi surt el clip original sencer amb una barra de tall (arrossega les nanses grogues per escurçar-lo per l'inici o pel final, o usa «Inici aquí» i «Fi aquí»), la velocitat, el gir (↺ ↻, de 90 en 90 graus) i el volum. En triar un títol, el text, el subtítol i la durada. Tots dos tenen ↑ ↓, Duplica i Esborra (que no esborra cap fitxer).
   - **Textos**: atura la previsualització on vulguis, prem «+ Text al punt actual» (3 s) i escriu. Tria la posició i ajusta l'inici i el final amb els números o amb «← ara». ▶ en mostra el tros. El panell només mostra els textos del bloc on tens el capçal; amb «Tots» es veuen tots els del muntatge.
   - **Música**: tria una cançó de la carpeta i prem «+ Afegeix al punt actual». En clicar un tros de música a la pista, en pots ajustar els números (on comença, des de quin segon de la cançó, la durada, el volum i el fos), escoltar-lo o treure'l. També hi ha el volum del so dels clips.
 
